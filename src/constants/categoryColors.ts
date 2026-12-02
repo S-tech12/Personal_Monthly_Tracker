@@ -6,6 +6,7 @@ export const CATEGORY_COLORS: Record<string, string> = {
   Entertainment: '#eab308', // Complementary Yellow
   Bills: '#ba1a1a',       // Error (Red)
   Health: '#10b981',      // Complementary Emerald Green
+  'Stock Market': '#6366f1', // Indigo
   Other: '#64748b'        // Slate Gray
 };
 

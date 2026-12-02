@@ -2,6 +2,10 @@ import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Header } from '../components/common/Header';
 import { Modal } from '../components/common/Modal';
+import { EmailReportModal } from '../components/common/EmailReportModal';
+import type { EmailReportRange } from '../components/common/EmailReportModal';
+import { CrDrReportModal } from '../components/common/CrDrReportModal';
+import { reportService } from '../services/reportService';
 import { BottomNav } from '../components/common/BottomNav';
 import { Table } from '../components/common/Table';
 import type { Column } from '../components/common/Table';
@@ -24,6 +28,7 @@ import { useRecentExpenses } from '../hooks/useRecentExpenses';
 import { useBudgetSummary } from '../hooks/useBudgetSummary';
 import { useFamily } from '../hooks/useFamily';
 import { expenseService } from '../services/expenseService';
+import { ipoService } from '../features/ipo-tracker/services/ipoService';
 import { getCurrencyIcon, formatAmountWithCurrency } from '../utils/formatCurrency';
 import { getCategoryColor } from '../constants/categoryColors';
 import type { Expense } from '../types/expense.types';
@@ -68,6 +73,35 @@ export const DashboardPage: React.FC = () => {
   const [isCurrentMonthModalOpen, setIsCurrentMonthModalOpen] = useState(false);
   const [currentMonthExpenses, setCurrentMonthExpenses] = useState<Expense[]>([]);
   const [isCurrentMonthLoading, setIsCurrentMonthLoading] = useState(false);
+  const [isEmailReportModalOpen, setIsEmailReportModalOpen] = useState(false);
+  const [isSendingReport, setIsSendingReport] = useState(false);
+  const [isCrDrModalOpen, setIsCrDrModalOpen] = useState(false);
+  const [isSendingCrDr, setIsSendingCrDr] = useState(false);
+
+  const handleConfirmEmailReport = async (range: EmailReportRange) => {
+    setIsSendingReport(true);
+    try {
+      await handleSendReport(
+        range.mode === 'custom' ? { fromDate: range.fromDate, toDate: range.toDate } : undefined
+      );
+    } finally {
+      setIsSendingReport(false);
+    }
+  };
+
+  const handleSendCrDrReport = async (accountId: string) => {
+    setIsSendingCrDr(true);
+    const loadingToast = toast.loading('Generating & sending Cr/Dr report...');
+    try {
+      const res = await reportService.sendCrDrReport(accountId);
+      toast.success(res.message || 'Cr/Dr Report sent to your email', { id: loadingToast });
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to send Cr/Dr report', { id: loadingToast });
+      throw err;
+    } finally {
+      setIsSendingCrDr(false);
+    }
+  };
 
   const refreshAllData = async () => {
     // Wait for the summary request so the income, expense, and monthly-total
@@ -133,7 +167,14 @@ export const DashboardPage: React.FC = () => {
   const handleSaveTransaction = async (finalData: ExtractedTransaction | ExtractedTransaction[]) => {
     setIsSaving(true);
     try {
-      await expenseService.createBulk(Array.isArray(finalData) ? finalData : [finalData]);
+      const items = Array.isArray(finalData) ? finalData : [finalData];
+      await expenseService.createBulk(items);
+
+      // If any transaction is linked to an IPO account, refresh local IPO account cache
+      // (balance calculation & update is performed atomically on the server)
+      if (items.some((item) => item.ipoAccountId)) {
+        await ipoService.getAccounts().catch(() => {});
+      }
 
       // Update the dashboard immediately from the confirmed saved payload.
       // The server refresh below then reconciles it with the authoritative data.
@@ -717,14 +758,22 @@ export const DashboardPage: React.FC = () => {
               </p>
             </div>
           </div>
-          <div className="report-banner-action">
+          <div className="report-banner-action" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
             <button 
               type="button" 
               className="report-banner-btn" 
-              onClick={handleSendReport}
+              onClick={() => setIsEmailReportModalOpen(true)}
             >
               <span className="material-symbols-outlined">send</span>
-              <span>Email Current Monthly Report</span>
+              <span>Email Expense Report</span>
+            </button>
+            <button 
+              type="button" 
+              className="report-banner-btn" 
+              onClick={() => setIsCrDrModalOpen(true)}
+            >
+              <span className="material-symbols-outlined">account_balance</span>
+              <span>Email Cr/Dr Report</span>
             </button>
           </div>
         </div>
@@ -795,6 +844,21 @@ export const DashboardPage: React.FC = () => {
         isSaving={isSaving}
         startInEditMode
         isManualEntry
+      />
+
+      <EmailReportModal
+        isOpen={isEmailReportModalOpen}
+        onClose={() => setIsEmailReportModalOpen(false)}
+        title="Email Expense Report"
+        onSend={handleConfirmEmailReport}
+        isSending={isSendingReport}
+      />
+
+      <CrDrReportModal
+        isOpen={isCrDrModalOpen}
+        onClose={() => setIsCrDrModalOpen(false)}
+        onSend={handleSendCrDrReport}
+        isSending={isSendingCrDr}
       />
     </div>
   );

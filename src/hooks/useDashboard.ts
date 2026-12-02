@@ -45,17 +45,18 @@ export const useDashboard = () => {
     }
   };
 
-  const handleSendReport = async () => {
+  const handleSendReport = async (options?: { fromDate?: string; toDate?: string }) => {
     const loadingToastId = toast.loading('Sending report...');
     try {
-      await reportService.sendCurrentMonthReport();
-      toast.success('Report sent to your email', { id: loadingToastId });
+      const res = await reportService.sendCurrentMonthReport(options);
+      toast.success(res.message || 'Report sent to your email', { id: loadingToastId });
     } catch (error: any) {
       if (error.message === 'No expenses found for this month yet') {
         toast.error('No expenses found for this month yet', { id: loadingToastId });
       } else {
         toast.error(error.message || 'Failed to send report', { id: loadingToastId });
       }
+      throw error;
     }
   };
 

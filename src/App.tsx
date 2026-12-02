@@ -12,6 +12,14 @@ import { NotificationsPage } from './pages/NotificationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { ProfilePage } from './pages/profile/ProfilePage';
+import { IPODashboardPage } from './features/ipo-tracker/pages/IPODashboardPage';
+import { IPOAccountsPage } from './features/ipo-tracker/pages/IPOAccountsPage';
+import { IPOStockAccountsPage } from './features/ipo-tracker/pages/IPOStockAccountsPage';
+import { IPODailyReturnsPage } from './features/ipo-tracker/pages/IPODailyReturnsPage';
+import { IPODailyReturnsHistoryPage } from './features/ipo-tracker/pages/IPODailyReturnsHistoryPage';
+import { IPOApplicationsPage } from './features/ipo-tracker/pages/IPOApplicationsPage';
+import { IPOVerifyPage } from './features/ipo-tracker/pages/IPOVerifyPage';
+import { IPORemindersPage } from './features/ipo-tracker/pages/IPORemindersPage';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { FloatingVoiceButton } from './components/layout/FloatingVoiceButton';
 import { PageTransition } from './components/layout/PageTransition';
@@ -38,6 +46,70 @@ const AnimatedRoutes = () => {
           element={
             <ProtectedRoute>
               <PageTransition><DashboardPage /></PageTransition>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.IPO}
+          element={
+            <ProtectedRoute>
+              <PageTransition><IPODashboardPage /></PageTransition>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.IPO_ACCOUNTS}
+          element={
+            <ProtectedRoute>
+              <PageTransition><IPOAccountsPage /></PageTransition>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.IPO_STOCK_ACCOUNTS}
+          element={
+            <ProtectedRoute>
+              <PageTransition><IPOStockAccountsPage /></PageTransition>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.IPO_DAILY_RETURNS}
+          element={
+            <ProtectedRoute>
+              <PageTransition><IPODailyReturnsPage /></PageTransition>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.IPO_DAILY_RETURNS_HISTORY}
+          element={
+            <ProtectedRoute>
+              <PageTransition><IPODailyReturnsHistoryPage /></PageTransition>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.IPO_APPLICATIONS}
+          element={
+            <ProtectedRoute>
+              <PageTransition><IPOApplicationsPage /></PageTransition>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.IPO_VERIFY}
+          element={
+            <ProtectedRoute>
+              <PageTransition><IPOVerifyPage /></PageTransition>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.IPO_REMINDERS}
+          element={
+            <ProtectedRoute>
+              <PageTransition><IPORemindersPage /></PageTransition>
             </ProtectedRoute>
           }
         />
