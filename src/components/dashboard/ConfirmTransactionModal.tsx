@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatAmountWithCurrency, getCurrencyIcon } from '../../utils/formatCurrency';
 import { getCategoryColor } from '../../constants/categoryColors';
+import { ipoService } from '../../features/ipo-tracker/services/ipoService';
+import type { AccountWithDerived } from '../../features/ipo-tracker/types/ipo.types';
 import '../../styles/components/VoiceModals.css';
 
 export interface ExtractedTransaction {
@@ -13,6 +15,7 @@ export interface ExtractedTransaction {
   type?: 'Debit' | 'Credit';
   person?: string | null;
   date?: string;
+  ipoAccountId?: string | null;
 }
 
 interface ConfirmTransactionModalProps {
@@ -63,6 +66,16 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
   const categorySelectRef = useRef<HTMLSelectElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const reviewButtonRef = useRef<HTMLButtonElement>(null);
+
+  // IPO Account linking (manual entry only)
+  const [ipoAccounts, setIpoAccounts] = useState<AccountWithDerived[]>([]);
+  const [selectedIpoAccountId, setSelectedIpoAccountId] = useState<string>('');
+
+  useEffect(() => {
+    if (!isOpen || !isManualEntry) return;
+    setSelectedIpoAccountId('');
+    ipoService.getAccounts().then(setIpoAccounts).catch(() => setIpoAccounts([]));
+  }, [isOpen, isManualEntry]);
 
   // Initialize the editable draft only when a modal session starts or its
   // source transaction changes. Do not depend on draft state here, otherwise
@@ -192,7 +205,8 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
         category: editedCategory,
         amount: numAmount,
         currency: currentCurrency,
-        type: editedType
+        type: editedType,
+        ...(isManualEntry && selectedIpoAccountId ? { ipoAccountId: selectedIpoAccountId } : {})
       };
       await onSave(finalTransaction);
 
@@ -330,6 +344,18 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
                         {editedTitle}
                       </span>
                     </div>
+
+                    {isManualEntry && selectedIpoAccountId && (
+                      <div className="confirm-detail-row">
+                        <span className="confirm-detail-label">Account</span>
+                        <span className="confirm-detail-value" style={{ fontWeight: 600 }}>
+                          {(() => {
+                            const acc = ipoAccounts.find((a) => a.id === selectedIpoAccountId);
+                            return acc ? `${acc.nickname} (${acc.brokerName})` : 'Linked Account';
+                          })()}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   )
                 ) : (
@@ -424,6 +450,28 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
                         onKeyDown={(event) => moveToNextField(event, reviewButtonRef)}
                       />
                     </div>
+
+                    {/* Optional IPO Account Linking (Manual Entry only) */}
+                    {isManualEntry && (
+                      <div className="form-group-field">
+                        <label htmlFor="confirm-edit-ipo-account" className="form-field-label">
+                          Account (Optional)
+                        </label>
+                        <select
+                          id="confirm-edit-ipo-account"
+                          className="form-field-select"
+                          value={selectedIpoAccountId}
+                          onChange={(e) => setSelectedIpoAccountId(e.target.value)}
+                        >
+                          <option value="">— No account —</option>
+                          {ipoAccounts.map((acc) => (
+                            <option key={acc.id} value={acc.id}>
+                              {acc.nickname} ({acc.brokerName}) — Bal: ₹{acc.balance.toLocaleString('en-IN')}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
                 )}
               </>

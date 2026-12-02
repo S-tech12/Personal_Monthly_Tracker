@@ -1,0 +1,235 @@
+import React, { useState } from 'react';
+import { Modal } from '../../../components/common/Modal';
+import { Button } from '../../../components/common/Button';
+import { ipoService } from '../services/ipoService';
+import { getTodayDateString, addDaysToDate } from '../utils/formatIpo';
+import toast from 'react-hot-toast';
+
+interface AddUpcomingIpoModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+export const AddUpcomingIpoModal: React.FC<AddUpcomingIpoModalProps> = ({
+  isOpen,
+  onClose,
+  onSuccess
+}) => {
+  const today = getTodayDateString();
+
+  const [companyName, setCompanyName] = useState('');
+  const [priceBand, setPriceBand] = useState('');
+  const [shares, setShares] = useState('');
+  const [openingDate, setOpeningDate] = useState(addDaysToDate(today, 1));
+  const [closingDate, setClosingDate] = useState(addDaysToDate(today, 3));
+  const [resultDate, setResultDate] = useState(addDaysToDate(today, 5));
+  const [listingDate, setListingDate] = useState(addDaysToDate(today, 7));
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleReset = () => {
+    setCompanyName('');
+    setPriceBand('');
+    setShares('');
+    setOpeningDate(addDaysToDate(today, 1));
+    setClosingDate(addDaysToDate(today, 3));
+    setResultDate(addDaysToDate(today, 5));
+    setListingDate(addDaysToDate(today, 7));
+  };
+
+  const handleClose = () => {
+    handleReset();
+    onClose();
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!companyName.trim()) {
+      toast.error('Company Name is required');
+      return;
+    }
+
+    if (!priceBand.trim()) {
+      toast.error('Price Band is required (e.g. ₹371 - ₹390)');
+      return;
+    }
+
+    const numShares = parseInt(shares, 10);
+    if (!shares || isNaN(numShares) || numShares < 1) {
+      toast.error('Shares must be at least 1');
+      return;
+    }
+
+    if (!openingDate) {
+      toast.error('Opening Date is required');
+      return;
+    }
+
+    if (!closingDate) {
+      toast.error('Closing Date is required');
+      return;
+    }
+
+    if (!resultDate) {
+      toast.error('Result Date is required');
+      return;
+    }
+
+    if (!listingDate) {
+      toast.error('Listing Date is required');
+      return;
+    }
+
+    if (new Date(closingDate) < new Date(openingDate)) {
+      toast.error('Closing Date cannot be before Opening Date');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await ipoService.addUpcomingIpo({
+        companyName: companyName.trim(),
+        priceBand: priceBand.trim(),
+        shares: numShares,
+        openingDate,
+        closingDate,
+        resultDate,
+        listingDate
+      });
+
+      toast.success(`${companyName.trim()} added to Upcoming IPOs`);
+      handleReset();
+      onSuccess();
+      onClose();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to add upcoming IPO');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal isOpen={isOpen} onClose={handleClose} title="Add Upcoming IPO" size="wide">
+      <form onSubmit={handleSubmit} className="sheet-form">
+        <div className="modal-scroll-content">
+          {/* Company Name */}
+          <div className="sheet-field">
+            <label className="sheet-label">Company Name *</label>
+            <input
+              type="text"
+              className="sheet-input"
+              placeholder="e.g. Swiggy Limited, NTPC Green Energy"
+              value={companyName}
+              onChange={(e) => setCompanyName(e.target.value)}
+              required
+              autoFocus
+            />
+          </div>
+
+          {/* Price Band & Shares */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+            <div className="sheet-field">
+              <label className="sheet-label">Price Band *</label>
+              <input
+                type="text"
+                className="sheet-input"
+                placeholder="e.g. ₹371 - ₹390"
+                value={priceBand}
+                onChange={(e) => setPriceBand(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="sheet-field">
+              <label className="sheet-label">Shares (Lot Size) *</label>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                className="sheet-input"
+                placeholder="e.g. 38"
+                value={shares}
+                onChange={(e) => setShares(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          {/* Issue Dates */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+            <div className="sheet-field">
+              <label className="sheet-label">Opening Date *</label>
+              <input
+                type="date"
+                className="sheet-input"
+                value={openingDate}
+                onChange={(e) => setOpeningDate(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="sheet-field">
+              <label className="sheet-label">Closing Date *</label>
+              <input
+                type="date"
+                className="sheet-input"
+                value={closingDate}
+                onChange={(e) => setClosingDate(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          {/* Result & Listing Dates */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+            <div className="sheet-field">
+              <label className="sheet-label">Result Date (Allotment) *</label>
+              <input
+                type="date"
+                className="sheet-input"
+                value={resultDate}
+                onChange={(e) => setResultDate(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="sheet-field">
+              <label className="sheet-label">Listing Date *</label>
+              <input
+                type="date"
+                className="sheet-input"
+                value={listingDate}
+                onChange={(e) => setListingDate(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Sticky footer action buttons */}
+        <div className="modal-sticky-footer">
+          <Button
+            type="button"
+            variant="outline"
+            style={{ minWidth: '100px' }}
+            onClick={handleClose}
+            disabled={isSubmitting}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={isSubmitting}
+            icon="add"
+            style={{ minWidth: '160px' }}
+          >
+            {isSubmitting ? 'Adding...' : 'Add Upcoming IPO'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
+

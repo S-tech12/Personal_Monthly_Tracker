@@ -1,13 +1,14 @@
 import type { VoiceReportRequest, VoiceReportResponse } from '../types/report.types';
 
 export const reportService = {
-  sendCurrentMonthReport: async (): Promise<{ success: boolean; message: string }> => {
+  sendCurrentMonthReport: async (options?: { fromDate?: string; toDate?: string }): Promise<{ success: boolean; message: string }> => {
     const response = await fetch(`${API_URL}/reports/current-month`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
       },
-      credentials: 'include'
+      credentials: 'include',
+      body: JSON.stringify(options || {})
     });
     const data = await response.json();
     if (!response.ok) {
@@ -28,6 +29,22 @@ export const reportService = {
     const data = await response.json();
     if (!response.ok) {
       throw new Error(data.message || 'Failed to send voice requested report');
+    }
+    return data;
+  },
+
+  sendCrDrReport: async (accountId: string): Promise<{ success: boolean; message: string }> => {
+    const response = await fetch(`${API_URL}/reports/cr-dr`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      credentials: 'include',
+      body: JSON.stringify({ accountId })
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || 'Failed to send Cr/Dr report');
     }
     return data;
   }
