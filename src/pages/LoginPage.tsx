@@ -17,7 +17,6 @@ export const LoginPage: React.FC = () => {
   const [isFingerprintLoading, setIsFingerprintLoading] = useState(false);
   const [fingerprintError, setFingerprintError] = useState<string | null>(null);
   const webAuthnSupported = webauthnService.isSupported();
-  const hasPasskey = webauthnService.hasPasskeyHint();
   const rememberedEmail = webauthnService.getRememberedEmail();
   const emailInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
@@ -199,7 +198,7 @@ export const LoginPage: React.FC = () => {
                   {isLoggingIn ? 'Signing In...' : 'Sign In'}
                 </Button>
 
-                {webAuthnSupported && (hasPasskey || Boolean(rememberedEmail) || email.trim().length > 0) && (
+                {webAuthnSupported && (
                   <>
                     <Button
                       type="button"
