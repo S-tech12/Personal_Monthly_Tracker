@@ -17,7 +17,9 @@ import type {
   DailyReturnEntryInput,
   DailyReturnEntry,
   DailyReturnsWeekData,
-  DailyReturnsHistoryData
+  DailyReturnsHistoryData,
+  MonthlyReportData,
+  FinalStatementData
 } from '../types/ipo.types';
 import { getTodayDateString, addDaysToDate, isDateTodayOrPassed, getDaysDifferenceFromToday } from '../utils/formatIpo';
 import { API_URL } from '../../../services/apiConfig';
@@ -482,7 +484,47 @@ class IpoService {
       // Local fallback
     }
 
-    return this.state.upcomingIpos || [];
+    return (this.state.upcomingIpos || []).filter((item) => {
+      const todayIst = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(new Date());
+      return item.status !== 'closed' && item.closingDate >= todayIst;
+    });
+  }
+
+  public async updateUpcomingIpo(id: string, data: AddUpcomingIpoPayload): Promise<UpcomingIpo> {
+    const response = await fetch(`${API_URL}/ipo/upcoming/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(data)
+    });
+    const json = await response.json();
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to update upcoming IPO');
+    }
+    const serverIpo = json.data;
+    const updated: UpcomingIpo = {
+      id: serverIpo._id || serverIpo.id,
+      companyName: serverIpo.companyName,
+      priceBand: serverIpo.priceBand,
+      shares: Number(serverIpo.shares) || 1,
+      openingDate: serverIpo.openingDate,
+      closingDate: serverIpo.closingDate,
+      resultDate: serverIpo.resultDate,
+      listingDate: serverIpo.listingDate,
+      status: serverIpo.status || 'upcoming'
+    };
+    if (this.state.upcomingIpos) {
+      this.state.upcomingIpos = this.state.upcomingIpos.map((item) =>
+        item.id === id ? updated : item
+      );
+      this.saveState(this.state);
+    }
+    return updated;
   }
 
   public async addUpcomingIpo(data: AddUpcomingIpoPayload): Promise<UpcomingIpo> {
@@ -1181,11 +1223,16 @@ class IpoService {
 
   // --- DAILY RETURNS ---
 
-  public async getTodayDailyReturns(): Promise<{ date: string; entries: DailyReturnEntry[] }> {
+  public async getTodayDailyReturns(): Promise<{
+    date: string;
+    entries: DailyReturnEntry[];
+    accountDefaults?: Array<{ accountId: string; totalInvested: number }>;
+  }> {
     const response = await fetch(`${API_URL}/ipo/daily-returns/today`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include'
+      credentials: 'include',
+      cache: 'no-store'
     });
     const json = await response.json();
     if (!response.ok) {
@@ -1196,7 +1243,7 @@ class IpoService {
 
   public async saveTodayDailyReturns(
     entries: DailyReturnEntryInput[]
-  ): Promise<{ date: string; entries: DailyReturnEntry[] }> {
+  ): Promise<{ date: string; entries: DailyReturnEntry[]; weekData?: DailyReturnsWeekData }> {
     const response = await fetch(`${API_URL}/ipo/daily-returns/today`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1214,7 +1261,8 @@ class IpoService {
     const response = await fetch(`${API_URL}/ipo/daily-returns/current-week`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include'
+      credentials: 'include',
+      cache: 'no-store'
     });
     const json = await response.json();
     if (!response.ok) {
@@ -1228,13 +1276,140 @@ class IpoService {
     const response = await fetch(`${API_URL}/ipo/daily-returns/history${query}`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
-      credentials: 'include'
+      credentials: 'include',
+      cache: 'no-store'
     });
     const json = await response.json();
     if (!response.ok) {
       throw new Error(json.message || 'Failed to load daily returns history');
     }
     return json.data;
+  }
+
+  // --- MONTHLY REPORT ---
+
+  public async getMonthlyReport(params?: {
+    fromMonth?: string;
+    toMonth?: string;
+    accountId?: string;
+  }): Promise<MonthlyReportData> {
+    const qs = new URLSearchParams();
+    if (params?.fromMonth) qs.set('fromMonth', params.fromMonth);
+    if (params?.toMonth) qs.set('toMonth', params.toMonth);
+    if (params?.accountId && params.accountId !== 'all') qs.set('accountId', params.accountId);
+    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+
+    const response = await fetch(`${API_URL}/ipo/monthly-report${queryStr}`, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      cache: 'no-store'
+    });
+    const json = await response.json();
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to load monthly report');
+    }
+    return json.data;
+  }
+
+  public async downloadMonthlyReportPdf(params?: {
+    fromMonth?: string;
+    toMonth?: string;
+    accountId?: string;
+  }): Promise<void> {
+    const qs = new URLSearchParams();
+    if (params?.fromMonth) qs.set('fromMonth', params.fromMonth);
+    if (params?.toMonth) qs.set('toMonth', params.toMonth);
+    if (params?.accountId && params.accountId !== 'all') qs.set('accountId', params.accountId);
+    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+
+    const response = await fetch(`${API_URL}/ipo/monthly-report/pdf${queryStr}`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    if (!response.ok) {
+      const json = await response.json().catch(() => ({}));
+      throw new Error(json.message || 'Failed to download PDF');
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Monthly_Report_${params?.fromMonth || 'all'}_to_${params?.toMonth || 'now'}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  public async emailMonthlyReport(params?: {
+    fromMonth?: string;
+    toMonth?: string;
+    accountId?: string;
+  }): Promise<{ message: string }> {
+    const response = await fetch(`${API_URL}/ipo/monthly-report/email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(params || {})
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to email monthly report');
+    }
+    return { message: json.message || 'Monthly report emailed!' };
+  }
+
+  // --- FINAL STATEMENT OF ACCOUNT ---
+
+  public async getFinalStatement(params?: {
+    asOn?: string;
+    includeCash?: boolean;
+  }): Promise<FinalStatementData> {
+    const qs = new URLSearchParams();
+    if (params?.asOn) qs.set('asOn', params.asOn);
+    if (params?.includeCash !== undefined) qs.set('includeCash', String(params.includeCash));
+    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+
+    const response = await fetch(`${API_URL}/ipo/final-statement${queryStr}`, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      cache: 'no-store'
+    });
+    const json = await response.json();
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to load final statement');
+    }
+    return json.data;
+  }
+
+  public async downloadFinalStatementPdf(params?: {
+    asOn?: string;
+    includeCash?: boolean;
+  }): Promise<void> {
+    const qs = new URLSearchParams();
+    if (params?.asOn) qs.set('asOn', params.asOn);
+    if (params?.includeCash !== undefined) qs.set('includeCash', String(params.includeCash));
+    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+
+    const response = await fetch(`${API_URL}/ipo/final-statement/pdf${queryStr}`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    if (!response.ok) {
+      const json = await response.json().catch(() => ({}));
+      throw new Error(json.message || 'Failed to download Final Statement PDF');
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Final_Statement_${params?.asOn || 'today'}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   }
 }
 

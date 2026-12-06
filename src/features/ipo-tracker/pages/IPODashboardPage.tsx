@@ -15,6 +15,7 @@ import { MetricDetailModal } from '../components/MetricDetailModal';
 import type { MetricType } from '../components/MetricDetailModal';
 import { AddUpcomingIpoModal } from '../components/AddUpcomingIpoModal';
 import { AddApplicationModal } from '../components/AddApplicationModal';
+import { FinalStatementSection } from '../components/FinalStatementSection';
 import { ipoService } from '../services/ipoService';
 import type {
   AccountWithDerived,
@@ -68,6 +69,7 @@ export const IPODashboardPage: React.FC = () => {
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isQuickResultOpen, setIsQuickResultOpen] = useState(false);
   const [isAddUpcomingIpoOpen, setIsAddUpcomingIpoOpen] = useState(false);
+  const [editingUpcomingIpo, setEditingUpcomingIpo] = useState<UpcomingIpo | null>(null);
   const [isAddApplicationOpen, setIsAddApplicationOpen] = useState(false);
   const [selectedGroupForResult, setSelectedGroupForResult] = useState<IpoGroup | null>(null);
   const [selectedAccountForDetail, setSelectedAccountForDetail] = useState<AccountWithDerived | null>(null);
@@ -472,7 +474,10 @@ export const IPODashboardPage: React.FC = () => {
               <button
                 type="button"
                 className="quick-link-btn"
-                onClick={() => setIsAddUpcomingIpoOpen(true)}
+                onClick={() => {
+                  setEditingUpcomingIpo(null);
+                  setIsAddUpcomingIpoOpen(true);
+                }}
               >
                 <span className="material-symbols-outlined" style={{ fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }}>
                   add
@@ -505,14 +510,28 @@ export const IPODashboardPage: React.FC = () => {
                           <span className="upcoming-ipo-tag">{ipo.shares} Shares / Lot</span>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="header-logout-btn"
-                        onClick={(e) => handleDeleteUpcomingIpo(ipo.id, e)}
-                        title="Delete upcoming IPO"
-                      >
-                        <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>delete</span>
-                      </button>
+                      <div style={{ display: 'flex', gap: '4px' }}>
+                        <button
+                          type="button"
+                          className="header-logout-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingUpcomingIpo(ipo);
+                            setIsAddUpcomingIpoOpen(true);
+                          }}
+                          title="Edit upcoming IPO"
+                        >
+                          <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="header-logout-btn"
+                          onClick={(e) => handleDeleteUpcomingIpo(ipo.id, e)}
+                          title="Delete upcoming IPO"
+                        >
+                          <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>delete</span>
+                        </button>
+                      </div>
                     </div>
 
                     <div className="upcoming-ipo-dates-grid">
@@ -724,6 +743,9 @@ export const IPODashboardPage: React.FC = () => {
             })}
           </div>
         </div>
+
+        {/* Final Statement of Account (Last Section) */}
+        <FinalStatementSection refreshTrigger={accounts.length} />
       </main>
 
       {/* Floating Action Button: + Apply IPO & Mic button */}
@@ -776,8 +798,12 @@ export const IPODashboardPage: React.FC = () => {
 
       <AddUpcomingIpoModal
         isOpen={isAddUpcomingIpoOpen}
-        onClose={() => setIsAddUpcomingIpoOpen(false)}
+        onClose={() => {
+          setIsAddUpcomingIpoOpen(false);
+          setEditingUpcomingIpo(null);
+        }}
         onSuccess={loadData}
+        ipoToEdit={editingUpcomingIpo}
       />
 
       <AddApplicationModal

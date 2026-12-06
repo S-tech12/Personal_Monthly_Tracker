@@ -72,11 +72,18 @@ export const IPODailyReturnsPage: React.FC = () => {
 
       const initialInputs: Record<string, AccountRowInput> = {};
       for (const acc of accs) {
+        const defaultRow = todayRes.accountDefaults?.find((d) => d.accountId === acc.id);
         const saved = todayRes.entries.find((e) => e.accountId === acc.id);
+        const resolvedInvested =
+          defaultRow !== undefined
+            ? String(defaultRow.totalInvested)
+            : saved
+              ? String(saved.totalInvested)
+              : '';
         initialInputs[acc.id] = {
-          totalInvested: saved ? String(saved.totalInvested) : '',
-          totalReturns: saved ? String(saved.totalReturns) : '',
-          oneDayReturns: saved ? String(saved.oneDayReturns) : ''
+          totalInvested: resolvedInvested,
+          totalReturns: '',
+          oneDayReturns: ''
         };
       }
       setInputs(initialInputs);
@@ -177,9 +184,23 @@ export const IPODailyReturnsPage: React.FC = () => {
 
     setIsSaving(true);
     try {
-      await ipoService.saveTodayDailyReturns(payload);
+      const savedRes = await ipoService.saveTodayDailyReturns(payload);
       toast.success('Daily returns saved for today!');
-      const updatedWeek = await ipoService.getCurrentWeekDailyReturns();
+
+      // Keep Total Invested as-is; clear only Total Returns and 1D Returns
+      setInputs((prev) => {
+        const next: Record<string, AccountRowInput> = {};
+        for (const acc of accounts) {
+          next[acc.id] = {
+            totalInvested: prev[acc.id]?.totalInvested ?? '',
+            totalReturns: '',
+            oneDayReturns: ''
+          };
+        }
+        return next;
+      });
+
+      const updatedWeek = savedRes.weekData || (await ipoService.getCurrentWeekDailyReturns());
       setWeekData(updatedWeek);
     } catch (err: any) {
       toast.error(err.message || 'Failed to save daily returns');

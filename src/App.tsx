@@ -17,6 +17,7 @@ import { IPOAccountsPage } from './features/ipo-tracker/pages/IPOAccountsPage';
 import { IPOStockAccountsPage } from './features/ipo-tracker/pages/IPOStockAccountsPage';
 import { IPODailyReturnsPage } from './features/ipo-tracker/pages/IPODailyReturnsPage';
 import { IPODailyReturnsHistoryPage } from './features/ipo-tracker/pages/IPODailyReturnsHistoryPage';
+import { IPOMonthlyReportPage } from './features/ipo-tracker/pages/IPOMonthlyReportPage';
 import { IPOApplicationsPage } from './features/ipo-tracker/pages/IPOApplicationsPage';
 import { IPOVerifyPage } from './features/ipo-tracker/pages/IPOVerifyPage';
 import { IPORemindersPage } from './features/ipo-tracker/pages/IPORemindersPage';
@@ -86,6 +87,14 @@ const AnimatedRoutes = () => {
           element={
             <ProtectedRoute>
               <PageTransition><IPODailyReturnsHistoryPage /></PageTransition>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.IPO_MONTHLY_REPORT}
+          element={
+            <ProtectedRoute>
+              <PageTransition><IPOMonthlyReportPage /></PageTransition>
             </ProtectedRoute>
           }
         />

@@ -1,3 +1,24 @@
+export interface WithdrawalReturn {
+  id: string;
+  _id?: string;
+  withdrawalId: string;
+  amount: number;
+  date: string;
+  note?: string;
+}
+
+export interface WithdrawalSummary {
+  withdrawnAmount: number;
+  returnedAmount: number;
+  netAmount: number;
+  returnableAmount: number;
+  status: 'Open' | 'Partly returned' | 'Settled';
+  purposeAccountId: string | null;
+  purposeAccountName: string;
+  purposeAccountBalance: number;
+  returns: WithdrawalReturn[];
+}
+
 export interface Expense {
   _id: string;
   title: string;
@@ -9,6 +30,10 @@ export interface Expense {
   type?: 'Debit' | 'Credit';
   person?: string | null;
   date?: string;
+  isWithdrawal?: boolean;
+  purposeAccountId?: string | null;
+  withdrawalPurpose?: string | null;
+  withdrawalSummary?: WithdrawalSummary;
   addedBy?: {
     id: string;
     name: string;

@@ -25,23 +25,46 @@ export const QuickResultModal: React.FC<QuickResultModalProps> = ({
 
   // Mapping of applicationId -> 'allotted' | 'not_allotted'
   const [resultsMap, setResultsMap] = useState<Record<string, 'allotted' | 'not_allotted'>>({});
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (ipoGroup) {
       const initial: Record<string, 'allotted' | 'not_allotted'> = {};
+      const initialSel: Record<string, boolean> = {};
       for (const app of ipoGroup.applications) {
         if (app.status === 'allotted') {
           initial[app.id] = 'allotted';
         } else {
           initial[app.id] = 'not_allotted';
         }
+        initialSel[app.id] = false;
       }
       setResultsMap(initial);
+      setSelectedIds(initialSel);
     }
   }, [ipoGroup]);
 
   if (!ipoGroup) return null;
+
+  const selectedCount = ipoGroup.applications.filter((app) => selectedIds[app.id]).length;
+  const allSelected =
+    ipoGroup.applications.length > 0 && selectedCount === ipoGroup.applications.length;
+
+  const handleToggleSelect = (appId: string) => {
+    setSelectedIds((prev) => ({
+      ...prev,
+      [appId]: !prev[appId]
+    }));
+  };
+
+  const handleSelectAll = (checked: boolean) => {
+    const next: Record<string, boolean> = {};
+    for (const app of ipoGroup.applications) {
+      next[app.id] = checked;
+    }
+    setSelectedIds(next);
+  };
 
   const handleToggle = (appId: string, status: 'allotted' | 'not_allotted') => {
     setResultsMap((prev) => ({
@@ -59,9 +82,12 @@ export const QuickResultModal: React.FC<QuickResultModalProps> = ({
   };
 
   const handleSave = async () => {
+    const selectedApps = ipoGroup.applications.filter((app) => selectedIds[app.id]);
+    if (selectedApps.length === 0) return;
+
     setIsSubmitting(true);
     try {
-      const updates = ipoGroup.applications.map((app) => ({
+      const updates = selectedApps.map((app) => ({
         applicationId: app.id,
         status: resultsMap[app.id] || 'not_allotted',
         accountNickname: app.accountNickname || 'Account',
@@ -70,7 +96,9 @@ export const QuickResultModal: React.FC<QuickResultModalProps> = ({
 
       await ipoService.updateResult(updates);
 
-      // Trigger top-right notification for every account applied
+      toast.success(`Updated ${updates.length} selected application${updates.length > 1 ? 's' : ''}`);
+
+      // Trigger top-right notification for each updated account
       updates.forEach((item) => {
         const formattedAmt = formatRupees(item.amount);
         if (item.status === 'allotted') {
@@ -109,11 +137,27 @@ export const QuickResultModal: React.FC<QuickResultModalProps> = ({
       <div className="sheet-form">
         <div className="modal-scroll-content">
 
-          {/* Header: count + bulk actions */}
+          {/* Header: select all + count + bulk actions */}
           <div className="result-modal-header-row">
-            <span className="result-modal-count">
-              {ipoGroup.applications.length} Account Application{ipoGroup.applications.length !== 1 ? 's' : ''}
-            </span>
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                cursor: 'pointer',
+                fontWeight: 700,
+                fontSize: '0.88rem'
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={allSelected}
+                onChange={(e) => handleSelectAll(e.target.checked)}
+              />
+              <span>
+                Select all ({selectedCount}/{ipoGroup.applications.length})
+              </span>
+            </label>
             <div className="result-modal-bulk-btns">
               <button
                 type="button"
@@ -138,15 +182,24 @@ export const QuickResultModal: React.FC<QuickResultModalProps> = ({
           <div className="result-modal-account-list">
             {ipoGroup.applications.map((app) => {
               const currentSelection = resultsMap[app.id] || 'not_allotted';
+              const isChecked = Boolean(selectedIds[app.id]);
               return (
                 <div key={app.id} className="result-modal-account-row">
-                  {/* Account info */}
-                  <div className="result-modal-account-info">
-                    <div className="result-modal-account-name">
-                      {app.accountNickname || 'Account'}
-                    </div>
-                    <div className="result-modal-account-meta">
-                      {formatRupees(app.amountBlocked || 15000)} &nbsp;•&nbsp; {app.lots} Lot{app.lots > 1 ? 's' : ''}
+                  {/* Checkbox + Account info */}
+                  <div className="result-modal-account-info" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => handleToggleSelect(app.id)}
+                      aria-label={`Select ${app.accountNickname || 'Account'}`}
+                    />
+                    <div>
+                      <div className="result-modal-account-name">
+                        {app.accountNickname || 'Account'}
+                      </div>
+                      <div className="result-modal-account-meta">
+                        {formatRupees(app.amountBlocked || 15000)} &nbsp;•&nbsp; {app.lots} Lot{app.lots > 1 ? 's' : ''}
+                      </div>
                     </div>
                   </div>
 
@@ -196,11 +249,11 @@ export const QuickResultModal: React.FC<QuickResultModalProps> = ({
             type="button"
             variant="primary"
             onClick={handleSave}
-            disabled={isSubmitting}
+            disabled={isSubmitting || selectedCount === 0}
             icon="check"
             style={{ flex: 2, minHeight: '48px', fontSize: '15px' }}
           >
-            {isSubmitting ? 'Saving…' : 'Save All Results'}
+            {isSubmitting ? 'Saving…' : `Update selected (${selectedCount})`}
           </Button>
         </div>
       </div>

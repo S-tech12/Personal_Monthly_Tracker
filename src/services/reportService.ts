@@ -33,14 +33,17 @@ export const reportService = {
     return data;
   },
 
-  sendCrDrReport: async (accountId: string): Promise<{ success: boolean; message: string }> => {
+  sendCrDrReport: async (
+    accountId: string,
+    showAdjustments = false
+  ): Promise<{ success: boolean; message: string }> => {
     const response = await fetch(`${API_URL}/reports/cr-dr`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
       },
       credentials: 'include',
-      body: JSON.stringify({ accountId })
+      body: JSON.stringify({ accountId, showAdjustments })
     });
     const data = await response.json();
     if (!response.ok) {

@@ -5,6 +5,7 @@ import { formatAmountWithCurrency, getCurrencyIcon } from '../../utils/formatCur
 import { getCategoryColor } from '../../constants/categoryColors';
 import { ipoService } from '../../features/ipo-tracker/services/ipoService';
 import type { AccountWithDerived } from '../../features/ipo-tracker/types/ipo.types';
+import { getTodayIstDateString } from '../../utils/dateIst';
 import '../../styles/components/VoiceModals.css';
 
 export interface ExtractedTransaction {
@@ -16,6 +17,7 @@ export interface ExtractedTransaction {
   person?: string | null;
   date?: string;
   ipoAccountId?: string | null;
+  paymentMethod?: 'account' | 'cash';
 }
 
 interface ConfirmTransactionModalProps {
@@ -70,12 +72,14 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
   // IPO Account linking (manual entry only)
   const [ipoAccounts, setIpoAccounts] = useState<AccountWithDerived[]>([]);
   const [selectedIpoAccountId, setSelectedIpoAccountId] = useState<string>('');
+  const [editedDate, setEditedDate] = useState<string>(() => getTodayIstDateString());
+  const todayIst = getTodayIstDateString();
 
   useEffect(() => {
     if (!isOpen || !isManualEntry) return;
-    setSelectedIpoAccountId('');
+    setSelectedIpoAccountId(transaction?.ipoAccountId || '');
     ipoService.getAccounts().then(setIpoAccounts).catch(() => setIpoAccounts([]));
-  }, [isOpen, isManualEntry]);
+  }, [isOpen, isManualEntry, transaction]);
 
   // Initialize the editable draft only when a modal session starts or its
   // source transaction changes. Do not depend on draft state here, otherwise
@@ -88,6 +92,7 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
       setEditedCategory(transaction.category || 'Food');
       setEditedAmount(transaction.amount ? String(transaction.amount) : '');
       setEditedType(transaction.type || 'Debit');
+      setEditedDate(transaction.date || getTodayIstDateString());
       setIsEditing(startInEditMode);
       setValidationError(null);
       setShowSuccessCheck(false);
@@ -186,6 +191,18 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
       setValidationError('Please enter a description for the transaction.');
       return;
     }
+    if (isManualEntry && !selectedIpoAccountId) {
+      setValidationError('Please select Cash or an Account.');
+      return;
+    }
+    if (!editedDate) {
+      setValidationError('Please select a date.');
+      return;
+    }
+    if (editedDate > todayIst) {
+      setValidationError('Future dates are not allowed.');
+      return;
+    }
 
     setValidationError(null);
     if (isManualEntry && isEditing) {
@@ -206,7 +223,12 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
         amount: numAmount,
         currency: currentCurrency,
         type: editedType,
-        ...(isManualEntry && selectedIpoAccountId ? { ipoAccountId: selectedIpoAccountId } : {})
+        date: editedDate,
+        ...(isManualEntry
+          ? selectedIpoAccountId === 'cash'
+            ? { paymentMethod: 'cash' as const, ipoAccountId: null }
+            : { paymentMethod: 'account' as const, ipoAccountId: selectedIpoAccountId }
+          : {})
       };
       await onSave(finalTransaction);
 
@@ -345,14 +367,23 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
                       </span>
                     </div>
 
+                    <div className="confirm-detail-row">
+                      <span className="confirm-detail-label">Date</span>
+                      <span className="confirm-detail-value" style={{ fontWeight: 600 }}>
+                        {editedDate}
+                      </span>
+                    </div>
+
                     {isManualEntry && selectedIpoAccountId && (
                       <div className="confirm-detail-row">
-                        <span className="confirm-detail-label">Account</span>
+                        <span className="confirm-detail-label">Account / Payment</span>
                         <span className="confirm-detail-value" style={{ fontWeight: 600 }}>
-                          {(() => {
-                            const acc = ipoAccounts.find((a) => a.id === selectedIpoAccountId);
-                            return acc ? `${acc.nickname} (${acc.brokerName})` : 'Linked Account';
-                          })()}
+                          {selectedIpoAccountId === 'cash'
+                            ? 'Cash'
+                            : (() => {
+                                const acc = ipoAccounts.find((a) => a.id === selectedIpoAccountId);
+                                return acc ? `${acc.nickname} (${acc.brokerName})` : 'Linked Account';
+                              })()}
                         </span>
                       </div>
                     )}
@@ -451,19 +482,37 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
                       />
                     </div>
 
-                    {/* Optional IPO Account Linking (Manual Entry only) */}
+                    {/* Date Input (IST Default Today, Editable) */}
+                    <div className="form-group-field">
+                      <label htmlFor="confirm-edit-date" className="form-field-label">
+                        Date *
+                      </label>
+                      <input
+                        id="confirm-edit-date"
+                        type="date"
+                        className="form-field-input"
+                        value={editedDate}
+                        max={todayIst}
+                        onChange={(e) => setEditedDate(e.target.value)}
+                        required
+                      />
+                    </div>
+
+                    {/* Required Cash or IPO Account Linking (Manual Entry only) */}
                     {isManualEntry && (
                       <div className="form-group-field">
                         <label htmlFor="confirm-edit-ipo-account" className="form-field-label">
-                          Account (Optional)
+                          Account / Payment *
                         </label>
                         <select
                           id="confirm-edit-ipo-account"
                           className="form-field-select"
                           value={selectedIpoAccountId}
                           onChange={(e) => setSelectedIpoAccountId(e.target.value)}
+                          required
                         >
-                          <option value="">— No account —</option>
+                          <option value="">— Select Cash or Account —</option>
+                          <option value="cash">Cash (Not from Bank Account)</option>
                           {ipoAccounts.map((acc) => (
                             <option key={acc.id} value={acc.id}>
                               {acc.nickname} ({acc.brokerName}) — Bal: ₹{acc.balance.toLocaleString('en-IN')}

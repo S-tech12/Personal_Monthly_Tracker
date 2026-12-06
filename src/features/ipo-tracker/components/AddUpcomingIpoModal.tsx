@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Modal } from '../../../components/common/Modal';
 import { Button } from '../../../components/common/Button';
 import { ipoService } from '../services/ipoService';
+import type { UpcomingIpo } from '../types/ipo.types';
 import { getTodayDateString, addDaysToDate } from '../utils/formatIpo';
 import toast from 'react-hot-toast';
 
@@ -9,12 +10,14 @@ interface AddUpcomingIpoModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  ipoToEdit?: UpcomingIpo | null;
 }
 
 export const AddUpcomingIpoModal: React.FC<AddUpcomingIpoModalProps> = ({
   isOpen,
   onClose,
-  onSuccess
+  onSuccess,
+  ipoToEdit = null
 }) => {
   const today = getTodayDateString();
 
@@ -26,6 +29,27 @@ export const AddUpcomingIpoModal: React.FC<AddUpcomingIpoModalProps> = ({
   const [resultDate, setResultDate] = useState(addDaysToDate(today, 5));
   const [listingDate, setListingDate] = useState(addDaysToDate(today, 7));
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (ipoToEdit) {
+      setCompanyName(ipoToEdit.companyName);
+      setPriceBand(ipoToEdit.priceBand);
+      setShares(String(ipoToEdit.shares));
+      setOpeningDate(ipoToEdit.openingDate);
+      setClosingDate(ipoToEdit.closingDate);
+      setResultDate(ipoToEdit.resultDate);
+      setListingDate(ipoToEdit.listingDate);
+    } else {
+      setCompanyName('');
+      setPriceBand('');
+      setShares('');
+      setOpeningDate(addDaysToDate(today, 1));
+      setClosingDate(addDaysToDate(today, 3));
+      setResultDate(addDaysToDate(today, 5));
+      setListingDate(addDaysToDate(today, 7));
+    }
+  }, [isOpen, ipoToEdit, today]);
 
   const handleReset = () => {
     setCompanyName('');
@@ -88,7 +112,7 @@ export const AddUpcomingIpoModal: React.FC<AddUpcomingIpoModalProps> = ({
 
     setIsSubmitting(true);
     try {
-      await ipoService.addUpcomingIpo({
+      const payload = {
         companyName: companyName.trim(),
         priceBand: priceBand.trim(),
         shares: numShares,
@@ -96,21 +120,33 @@ export const AddUpcomingIpoModal: React.FC<AddUpcomingIpoModalProps> = ({
         closingDate,
         resultDate,
         listingDate
-      });
+      };
 
-      toast.success(`${companyName.trim()} added to Upcoming IPOs`);
+      if (ipoToEdit) {
+        await ipoService.updateUpcomingIpo(ipoToEdit.id, payload);
+        toast.success(`${companyName.trim()} updated`);
+      } else {
+        await ipoService.addUpcomingIpo(payload);
+        toast.success(`${companyName.trim()} added to Upcoming IPOs`);
+      }
+
       handleReset();
       onSuccess();
       onClose();
     } catch (err: any) {
-      toast.error(err.message || 'Failed to add upcoming IPO');
+      toast.error(err.message || `Failed to ${ipoToEdit ? 'update' : 'add'} upcoming IPO`);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title="Add Upcoming IPO" size="wide">
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      title={ipoToEdit ? 'Edit Upcoming IPO' : 'Add Upcoming IPO'}
+      size="wide"
+    >
       <form onSubmit={handleSubmit} className="sheet-form">
         <div className="modal-scroll-content">
           {/* Company Name */}

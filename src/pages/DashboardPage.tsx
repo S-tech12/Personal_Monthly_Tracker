@@ -16,6 +16,9 @@ import { HeroSection } from '../components/dashboard/HeroSection';
 import { VoiceInputModal } from '../components/dashboard/VoiceInputModal';
 import { ConfirmTransactionModal } from '../components/dashboard/ConfirmTransactionModal';
 import type { ExtractedTransaction } from '../components/dashboard/ConfirmTransactionModal';
+import { WithdrawMoneyModal } from '../components/dashboard/WithdrawMoneyModal';
+import { ReturnUnusedMoneyModal } from '../components/dashboard/ReturnUnusedMoneyModal';
+import type { Expense, WithdrawalReturn } from '../types/expense.types';
 import { Section } from '../components/layout/Section';
 import { BackToTop } from '../components/layout/BackToTop';
 import { MAIN_NAV_ITEMS } from '../constants/navigation';
@@ -31,7 +34,6 @@ import { expenseService } from '../services/expenseService';
 import { ipoService } from '../features/ipo-tracker/services/ipoService';
 import { getCurrencyIcon, formatAmountWithCurrency } from '../utils/formatCurrency';
 import { getCategoryColor } from '../constants/categoryColors';
-import type { Expense } from '../types/expense.types';
 import toast from 'react-hot-toast';
 import '../styles/pages/DashboardPage.css';
 
@@ -77,6 +79,85 @@ export const DashboardPage: React.FC = () => {
   const [isSendingReport, setIsSendingReport] = useState(false);
   const [isCrDrModalOpen, setIsCrDrModalOpen] = useState(false);
   const [isSendingCrDr, setIsSendingCrDr] = useState(false);
+  const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
+  const [isWithdrawing, setIsWithdrawing] = useState(false);
+  const [returnTargetWithdrawal, setReturnTargetWithdrawal] = useState<Expense | null>(null);
+  const [editingReturn, setEditingReturn] = useState<WithdrawalReturn | null>(null);
+  const [isReturnSaving, setIsReturnSaving] = useState(false);
+  const [expandedWithdrawals, setExpandedWithdrawals] = useState<Record<string, boolean>>({});
+  const [showAdjustments, setShowAdjustments] = useState(false);
+
+  const toggleWithdrawalExpand = (id: string) => {
+    setExpandedWithdrawals((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleSubmitReturn = async (payload: { amount: number; date: string; note?: string }) => {
+    if (!returnTargetWithdrawal) return;
+    setIsReturnSaving(true);
+    try {
+      if (editingReturn) {
+        await expenseService.updateWithdrawalReturn(editingReturn.id, payload);
+        toast.success('Return adjustment updated');
+      } else {
+        await expenseService.createWithdrawalReturn(returnTargetWithdrawal._id, payload);
+        toast.success('Unused money returned and adjusted');
+      }
+      await Promise.all([refreshAllData(), ipoService.getAccounts().catch(() => {})]);
+      if (isCurrentMonthModalOpen) {
+        const res = await expenseService.getCurrentWeekExpenses();
+        setCurrentMonthExpenses(res.data.expenses);
+      }
+    } finally {
+      setIsReturnSaving(false);
+    }
+  };
+
+  const handleDeleteReturn = async (retId: string) => {
+    if (!window.confirm('Delete this return adjustment and restore both account balances?')) return;
+    try {
+      await expenseService.deleteWithdrawalReturn(retId);
+      toast.success('Return adjustment deleted and balances restored');
+      await Promise.all([refreshAllData(), ipoService.getAccounts().catch(() => {})]);
+      if (isCurrentMonthModalOpen) {
+        const res = await expenseService.getCurrentWeekExpenses();
+        setCurrentMonthExpenses(res.data.expenses);
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to delete return adjustment');
+    }
+  };
+
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+
+  const handleWithdrawMoney = async (payload: {
+    amount: number;
+    accountId: string;
+    purpose: string;
+    description: string;
+    date: string;
+  }) => {
+    setIsWithdrawing(true);
+    try {
+      const res = await expenseService.withdrawMoney(payload);
+      if (res?.data?.expense) {
+        applySavedTransactions({
+          amount: res.data.expense.amount,
+          currency: res.data.expense.currency,
+          type: 'Debit'
+        });
+      }
+      toast.success(res.message || 'Money withdrawn successfully!');
+      if (Array.isArray(res?.data?.warnings)) {
+        res.data.warnings.forEach((w: string) => toast(w, { icon: '⚠️' }));
+      }
+      await Promise.all([refreshAllData(), ipoService.getAccounts().catch(() => {})]);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to withdraw money');
+      throw err;
+    } finally {
+      setIsWithdrawing(false);
+    }
+  };
 
   const handleConfirmEmailReport = async (range: EmailReportRange) => {
     setIsSendingReport(true);
@@ -89,11 +170,11 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  const handleSendCrDrReport = async (accountId: string) => {
+  const handleSendCrDrReport = async (accountId: string, includeAdjustments = false) => {
     setIsSendingCrDr(true);
     const loadingToast = toast.loading('Generating & sending Cr/Dr report...');
     try {
-      const res = await reportService.sendCrDrReport(accountId);
+      const res = await reportService.sendCrDrReport(accountId, includeAdjustments);
       toast.success(res.message || 'Cr/Dr Report sent to your email', { id: loadingToast });
     } catch (err: any) {
       toast.error(err.message || 'Failed to send Cr/Dr report', { id: loadingToast });
@@ -226,19 +307,199 @@ export const DashboardPage: React.FC = () => {
         const avatarName = expense.addedBy 
           ? (expense.addedBy.id === user?.id ? 'You' : expense.addedBy.name) 
           : undefined;
-        
+        const ws = expense.isWithdrawal ? expense.withdrawalSummary : undefined;
+        const returnsList = ws?.returns || [];
+        const isExpanded = showAdjustments || Boolean(expandedWithdrawals[expense._id]);
+        const statusColor =
+          ws?.status === 'Settled'
+            ? 'var(--color-secondary)'
+            : ws?.status === 'Partly returned'
+              ? 'var(--color-warning)'
+              : 'var(--color-primary)';
+
         return (
-          <div className="category-cell">
+          <div className="category-cell" style={{ alignItems: 'flex-start' }}>
             <div 
               className="category-icon-circle"
-              style={{ backgroundColor: `${categoryColor}20`, color: categoryColor }}
+              style={{ backgroundColor: `${categoryColor}20`, color: categoryColor, marginTop: '2px' }}
             >
               <span className="material-symbols-outlined category-icon">
                 {icon}
               </span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-              <span className="category-name">{expense.title || expense.category}</span>
+            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, gap: '4px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <span className="category-name">
+                  {expense.isWithdrawal ? `Withdrawal — ${expense.title}` : (expense.title || expense.category)}
+                </span>
+                {ws && (
+                  <span
+                    style={{
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      padding: '2px 7px',
+                      borderRadius: '999px',
+                      color: statusColor,
+                      background: `color-mix(in srgb, ${statusColor} 14%, transparent)`
+                    }}
+                  >
+                    {ws.status}
+                  </span>
+                )}
+              </div>
+
+              {ws && ws.returnedAmount > 0 && (
+                <div style={{ fontSize: '11px', color: 'var(--color-on-surface-variant)' }}>
+                  {formatAmountWithCurrency(ws.withdrawnAmount, expense.currency)} withdrawn,{' '}
+                  {formatAmountWithCurrency(ws.returnedAmount, expense.currency)} returned
+                </div>
+              )}
+
+              {expense.isWithdrawal && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '2px' }}>
+                  {(!ws || ws.returnableAmount > 0) && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingReturn(null);
+                        setReturnTargetWithdrawal(expense);
+                      }}
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        padding: '3px 8px',
+                        borderRadius: '6px',
+                        border: '1px solid var(--color-primary)',
+                        background: 'color-mix(in srgb, var(--color-primary) 10%, transparent)',
+                        color: 'var(--color-primary)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Return unused money
+                    </button>
+                  )}
+                  {returnsList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleWithdrawalExpand(expense._id);
+                      }}
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        padding: '2px 6px',
+                        border: 'none',
+                        background: 'transparent',
+                        color: 'var(--color-on-surface-variant)',
+                        cursor: 'pointer',
+                        textDecoration: 'underline'
+                      }}
+                    >
+                      {isExpanded ? 'Hide returns' : `View ${returnsList.length} return${returnsList.length > 1 ? 's' : ''}`}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {!expense.isWithdrawal && (
+                <div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditingExpense(expense);
+                    }}
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      padding: '2px 6px',
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--color-primary)',
+                      cursor: 'pointer',
+                      textDecoration: 'underline'
+                    }}
+                  >
+                    Edit
+                  </button>
+                </div>
+              )}
+
+              {isExpanded && returnsList.length > 0 && (
+                <div
+                  style={{
+                    marginTop: '6px',
+                    padding: '6px 8px',
+                    borderRadius: '8px',
+                    background: 'var(--color-surface-container)',
+                    border: '1px solid var(--color-outline-variant)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '4px',
+                    fontSize: '11px'
+                  }}
+                >
+                  {returnsList.map((ret) => (
+                    <div
+                      key={ret.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '8px'
+                      }}
+                    >
+                      <div>
+                        <strong>{formatAmountWithCurrency(ret.amount, expense.currency)}</strong>{' '}
+                        <span style={{ color: 'var(--color-on-surface-variant)' }}>
+                          on {new Date(ret.date).toLocaleDateString('en-IN')}
+                          {ret.note ? ` — ${ret.note}` : ''}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', gap: '4px' }}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingReturn(ret);
+                            setReturnTargetWithdrawal(expense);
+                          }}
+                          style={{
+                            border: 'none',
+                            background: 'transparent',
+                            color: 'var(--color-primary)',
+                            cursor: 'pointer',
+                            fontSize: '11px',
+                            fontWeight: 600
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteReturn(ret.id);
+                          }}
+                          style={{
+                            border: 'none',
+                            background: 'transparent',
+                            color: 'var(--color-error)',
+                            cursor: 'pointer',
+                            fontSize: '11px',
+                            fontWeight: 600
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {avatarName && (
                 <div 
                   style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', fontSize: '11px', color: 'var(--color-on-surface-variant)' }}
@@ -262,11 +523,17 @@ export const DashboardPage: React.FC = () => {
     {
       key: 'amount',
       header: 'Amount',
-      render: (expense) => (
-        <span className="amount-cell">
-          {formatAmountWithCurrency(expense.amount, expense.currency)}
-        </span>
-      )
+      render: (expense) => {
+        const displayAmt =
+          expense.isWithdrawal && expense.withdrawalSummary
+            ? expense.withdrawalSummary.netAmount
+            : expense.amount;
+        return (
+          <span className="amount-cell">
+            {formatAmountWithCurrency(displayAmt, expense.currency)}
+          </span>
+        );
+      }
     },
     { 
       key: 'date', 
@@ -305,6 +572,7 @@ export const DashboardPage: React.FC = () => {
         <HeroSection
           onOpenVoiceModal={() => handleOpenVoiceInput()}
           onOpenManualEntry={() => setIsManualEntryModalOpen(true)}
+          onOpenWithdrawMoney={() => setIsWithdrawModalOpen(true)}
           onSendReport={handleSendReport}
           onQuickPrompt={handleOpenVoiceInput}
         />
@@ -652,10 +920,30 @@ export const DashboardPage: React.FC = () => {
             <h2 className="section-display-title">Recent Transactions</h2>
             <p className="section-display-subtitle">Latest expenses logged into your cloud ledger.</p>
           </div>
-          <button type="button" onClick={handleViewCurrentMonth} className="section-inline-link">
-            <span>View More</span>
-            <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>arrow_forward</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                fontSize: '0.85rem',
+                fontWeight: 600,
+                color: 'var(--color-on-surface-variant)',
+                cursor: 'pointer'
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={showAdjustments}
+                onChange={(e) => setShowAdjustments(e.target.checked)}
+              />
+              <span>Show adjustments</span>
+            </label>
+            <button type="button" onClick={handleViewCurrentMonth} className="section-inline-link">
+              <span>View More</span>
+              <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>arrow_forward</span>
+            </button>
+          </div>
         </div>
 
         {isExpensesLoading ? (
@@ -846,6 +1134,59 @@ export const DashboardPage: React.FC = () => {
         isManualEntry
       />
 
+      <ConfirmTransactionModal
+        isOpen={Boolean(editingExpense)}
+        transaction={
+          editingExpense
+            ? {
+                title: editingExpense.title,
+                category: editingExpense.category,
+                amount: editingExpense.amount,
+                currency: editingExpense.currency,
+                type: editingExpense.type || 'Debit',
+                date: editingExpense.expenseDateTime
+                  ? new Intl.DateTimeFormat('en-CA', {
+                      timeZone: 'Asia/Kolkata',
+                      year: 'numeric',
+                      month: '2-digit',
+                      day: '2-digit'
+                    }).format(new Date(editingExpense.expenseDateTime))
+                  : undefined
+              }
+            : null
+        }
+        onClose={() => setEditingExpense(null)}
+        onBack={() => setEditingExpense(null)}
+        onSave={async (finalData) => {
+          if (!editingExpense || Array.isArray(finalData)) return;
+          setIsSaving(true);
+          try {
+            await expenseService.updateExpense(editingExpense._id, {
+              title: finalData.title,
+              category: finalData.category,
+              amount: finalData.amount,
+              currency: finalData.currency,
+              type: finalData.type,
+              date: finalData.date
+            });
+            toast.success('Transaction updated');
+            setEditingExpense(null);
+            await Promise.all([refreshAllData(), ipoService.getAccounts().catch(() => {})]);
+            if (isCurrentMonthModalOpen) {
+              const res = await expenseService.getCurrentWeekExpenses();
+              setCurrentMonthExpenses(res.data.expenses);
+            }
+          } catch (err: any) {
+            toast.error(err.message || 'Failed to update transaction');
+            throw err;
+          } finally {
+            setIsSaving(false);
+          }
+        }}
+        isSaving={isSaving}
+        startInEditMode
+      />
+
       <EmailReportModal
         isOpen={isEmailReportModalOpen}
         onClose={() => setIsEmailReportModalOpen(false)}
@@ -859,6 +1200,25 @@ export const DashboardPage: React.FC = () => {
         onClose={() => setIsCrDrModalOpen(false)}
         onSend={handleSendCrDrReport}
         isSending={isSendingCrDr}
+      />
+
+      <WithdrawMoneyModal
+        isOpen={isWithdrawModalOpen}
+        onClose={() => setIsWithdrawModalOpen(false)}
+        onSubmit={handleWithdrawMoney}
+        isSaving={isWithdrawing}
+      />
+
+      <ReturnUnusedMoneyModal
+        isOpen={Boolean(returnTargetWithdrawal)}
+        withdrawal={returnTargetWithdrawal}
+        editingReturn={editingReturn}
+        onClose={() => {
+          setReturnTargetWithdrawal(null);
+          setEditingReturn(null);
+        }}
+        onSubmit={handleSubmitReturn}
+        isSaving={isReturnSaving}
       />
     </div>
   );
