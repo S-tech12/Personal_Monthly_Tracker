@@ -28,6 +28,7 @@ export const IPOStockAccountsPage: React.FC = () => {
   const [buyPrice, setBuyPrice] = useState('');
   const [currentPrice, setCurrentPrice] = useState('');
   const [status, setStatus] = useState<'holding' | 'sold'>('holding');
+  const [holdingDate, setHoldingDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
@@ -38,6 +39,7 @@ export const IPOStockAccountsPage: React.FC = () => {
   const [txCompanyName, setTxCompanyName] = useState('');
   const [txShares, setTxShares] = useState('1');
   const [txPrice, setTxPrice] = useState('');
+  const [txDate, setTxDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [isTxSaving, setIsTxSaving] = useState(false);
 
   const loadStockAccounts = async () => {
@@ -69,6 +71,7 @@ export const IPOStockAccountsPage: React.FC = () => {
     setBuyPrice('');
     setCurrentPrice('');
     setStatus('holding');
+    setHoldingDate(new Date().toISOString().slice(0, 10));
     setNotes('');
     setIsHoldingModalOpen(true);
   };
@@ -80,6 +83,8 @@ export const IPOStockAccountsPage: React.FC = () => {
     setBuyPrice(String(holding.buyPrice));
     setCurrentPrice(String(holding.currentPrice));
     setStatus(holding.status);
+    const existingDate = holding.purchaseDate || holding.createdAt;
+    setHoldingDate(existingDate ? new Date(existingDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
     setNotes(holding.notes || '');
     setIsHoldingModalOpen(true);
   };
@@ -114,6 +119,7 @@ export const IPOStockAccountsPage: React.FC = () => {
           buyPrice: buy,
           currentPrice: curr,
           status,
+          date: holdingDate,
           notes: notes.trim()
         });
         toast.success('Stock entry updated');
@@ -125,6 +131,7 @@ export const IPOStockAccountsPage: React.FC = () => {
           buyPrice: buy,
           currentPrice: curr,
           status,
+          date: holdingDate,
           notes: notes.trim()
         });
         toast.success('Stock entry added');
@@ -155,6 +162,7 @@ export const IPOStockAccountsPage: React.FC = () => {
     setTxCompanyName('');
     setTxShares('1');
     setTxPrice('');
+    setTxDate(new Date().toISOString().slice(0, 10));
     setIsTxModalOpen(true);
   };
 
@@ -187,7 +195,8 @@ export const IPOStockAccountsPage: React.FC = () => {
         action: txAction,
         companyName: txCompanyName.trim(),
         shares: sharesNum,
-        price: priceNum
+        price: priceNum,
+        date: txDate
       });
       toast.success(
         txAction === 'withdraw'
@@ -309,6 +318,17 @@ export const IPOStockAccountsPage: React.FC = () => {
                 required
               />
             </div>
+          </div>
+
+          <div className="sheet-field">
+            <label className="sheet-label">Date *</label>
+            <input
+              type="date"
+              className="sheet-input"
+              value={txDate}
+              onChange={(e) => setTxDate(e.target.value)}
+              required
+            />
           </div>
 
           {Number(txShares) > 0 && Number(txPrice) > 0 && (
@@ -638,6 +658,7 @@ export const IPOStockAccountsPage: React.FC = () => {
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
                       <thead>
                         <tr style={{ borderBottom: '1px solid var(--color-outline-variant)', textAlign: 'left' }}>
+                          <th style={{ padding: '10px 8px' }}>Date</th>
                           <th style={{ padding: '10px 8px' }}>Stock</th>
                           <th style={{ padding: '10px 8px' }}>Qty</th>
                           <th style={{ padding: '10px 8px' }}>Buy Price</th>
@@ -654,6 +675,15 @@ export const IPOStockAccountsPage: React.FC = () => {
                           const pnl = h.currentValue - h.investedAmount;
                           return (
                             <tr key={h.id} style={{ borderBottom: '1px solid var(--color-outline-variant)' }}>
+                              <td style={{ padding: '10px 8px', whiteSpace: 'nowrap', color: 'var(--color-on-surface-variant)' }}>
+                                {(h.purchaseDate || h.createdAt)
+                                  ? new Date(h.purchaseDate || h.createdAt!).toLocaleDateString('en-IN', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                      year: 'numeric'
+                                    })
+                                  : '-'}
+                              </td>
                               <td style={{ padding: '10px 8px', fontWeight: 600 }}>{h.stockName}</td>
                               <td style={{ padding: '10px 8px' }}>{h.quantity}</td>
                               <td style={{ padding: '10px 8px' }}>{formatRupees(h.buyPrice)}</td>
@@ -793,6 +823,17 @@ export const IPOStockAccountsPage: React.FC = () => {
           </div>
 
           <div className="sheet-field">
+            <label className="sheet-label">Date *</label>
+            <input
+              type="date"
+              className="sheet-input"
+              value={holdingDate}
+              onChange={(e) => setHoldingDate(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="sheet-field">
             <label className="sheet-label">Notes (Optional)</label>
             <input
               type="text"
@@ -912,6 +953,17 @@ export const IPOStockAccountsPage: React.FC = () => {
                 required
               />
             </div>
+          </div>
+
+          <div className="sheet-field">
+            <label className="sheet-label">Date *</label>
+            <input
+              type="date"
+              className="sheet-input"
+              value={txDate}
+              onChange={(e) => setTxDate(e.target.value)}
+              required
+            />
           </div>
 
           {Number(txShares) > 0 && Number(txPrice) > 0 && (

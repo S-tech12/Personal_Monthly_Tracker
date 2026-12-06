@@ -40,6 +40,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     
     checkAuth();
+
+    const handleSessionExpired = () => {
+      setUser(null);
+    };
+    window.addEventListener('voicespend:session-expired', handleSessionExpired);
+    return () => {
+      window.removeEventListener('voicespend:session-expired', handleSessionExpired);
+    };
   }, []);
 
   const login = (newUser: User) => {

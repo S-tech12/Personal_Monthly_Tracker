@@ -1,0 +1,269 @@
+import React, { useState, useEffect } from 'react';
+import { Button } from '../../../components/common/Button';
+import { ipoService } from '../services/ipoService';
+import type { FinalStatementData } from '../types/ipo.types';
+import toast from 'react-hot-toast';
+
+interface FinalStatementSectionProps {
+  refreshTrigger?: any;
+}
+
+const formatINR = (val: number, signed = false): string => {
+  const num = Number(val) || 0;
+  const abs = Math.abs(num).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+  if (num < 0) return `-₹${abs}`;
+  if (signed && num > 0) return `+₹${abs}`;
+  return `₹${abs}`;
+};
+
+const getLakhTooltip = (val: number): string | undefined => {
+  const abs = Math.abs(Number(val) || 0);
+  if (abs < 100000) return undefined;
+  const lakhs = (abs / 100000).toFixed(2).replace(/\.?0+$/, '');
+  return `${val < 0 ? '-' : ''}${lakhs} L`;
+};
+
+const formatDisplayDate = (iso: string): string => {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.toLocaleDateString('en-IN', {
+    timeZone: 'UTC',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+};
+
+export const FinalStatementSection: React.FC<FinalStatementSectionProps> = ({ refreshTrigger }) => {
+  const [asOn, setAsOn] = useState(() => new Date().toISOString().slice(0, 10));
+  const [includeCash, setIncludeCash] = useState(true);
+  const [data, setData] = useState<FinalStatementData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isDownloading, setIsDownloading] = useState(false);
+
+  const loadStatement = async (dateVal = asOn, cashVal = includeCash) => {
+    setIsLoading(true);
+    try {
+      const res = await ipoService.getFinalStatement({ asOn: dateVal, includeCash: cashVal });
+      setData(res);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to load Final Statement');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadStatement(asOn, includeCash);
+  }, [asOn, includeCash, refreshTrigger]);
+
+  const handleDownloadPdf = async () => {
+    setIsDownloading(true);
+    try {
+      await ipoService.downloadFinalStatementPdf({ asOn, includeCash });
+      toast.success('Final Statement PDF downloaded');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to download PDF');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  return (
+    <section
+      style={{
+        marginTop: '1.5rem',
+        background: 'var(--color-surface)',
+        border: '1px solid var(--color-outline-variant)',
+        borderRadius: 'var(--radius-xl)',
+        padding: '1.25rem'
+      }}
+      aria-label="Final Statement of Account"
+    >
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '0.75rem',
+          marginBottom: '1rem'
+        }}
+      >
+        <div>
+          <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>
+            Final Statement of Account
+          </h2>
+          <p style={{ margin: '2px 0 0', fontSize: '0.85rem', color: 'var(--color-on-surface-variant)' }}>
+            As on <strong>{formatDisplayDate(data?.asOn || asOn)}</strong>
+          </p>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              fontSize: '0.85rem',
+              fontWeight: 600,
+              cursor: 'pointer'
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={includeCash}
+              onChange={(e) => setIncludeCash(e.target.checked)}
+            />
+            <span>Include cash accounts</span>
+          </label>
+
+          <input
+            type="date"
+            className="sheet-input"
+            style={{ width: 'auto', padding: '0.35rem 0.6rem', fontSize: '0.85rem' }}
+            value={asOn}
+            onChange={(e) => setAsOn(e.target.value)}
+            aria-label="As on date"
+          />
+
+          <Button
+            variant="primary"
+            icon="download"
+            onClick={handleDownloadPdf}
+            disabled={isDownloading}
+          >
+            {isDownloading ? 'Generating...' : 'Download PDF'}
+          </Button>
+        </div>
+      </div>
+
+      {isLoading && !data ? (
+        <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--color-on-surface-variant)' }}>
+          Loading final statement...
+        </div>
+      ) : !data || data.rows.length === 0 ? (
+        <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--color-on-surface-variant)' }}>
+          No accounts found.
+        </div>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid var(--color-outline-variant)', textAlign: 'left' }}>
+                <th style={{ padding: '10px 8px' }}>Account name</th>
+                <th style={{ padding: '10px 8px', textAlign: 'right' }}>Amount in bank</th>
+                <th style={{ padding: '10px 8px', textAlign: 'right' }}>Invested in stock</th>
+                <th style={{ padding: '10px 8px', textAlign: 'right' }}>Profit / Loss</th>
+                <th style={{ padding: '10px 8px', textAlign: 'right' }}>Final amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((row) => (
+                <tr key={row.accountId} style={{ borderBottom: '1px solid var(--color-outline-variant)' }}>
+                  <td style={{ padding: '10px 8px', fontWeight: 700 }}>
+                    <span>{row.accountName}</span>
+                    {row.isCashAccount && (
+                      <span
+                        style={{
+                          marginLeft: '6px',
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          padding: '2px 6px',
+                          borderRadius: '999px',
+                          background: 'var(--color-surface-container)',
+                          color: 'var(--color-on-surface-variant)'
+                        }}
+                      >
+                        Cash
+                      </span>
+                    )}
+                    {row.hasMissingCurrentPrice && (
+                      <span
+                        title="Some current prices are missing"
+                        style={{ marginLeft: '6px', cursor: 'help', color: 'var(--color-warning)' }}
+                        aria-label="Some current prices are missing"
+                      >
+                        ⚠️
+                      </span>
+                    )}
+                  </td>
+                  <td
+                    style={{ padding: '10px 8px', textAlign: 'right' }}
+                    title={getLakhTooltip(row.amountInBank)}
+                  >
+                    {formatINR(row.amountInBank)}
+                  </td>
+                  <td
+                    style={{ padding: '10px 8px', textAlign: 'right' }}
+                    title={getLakhTooltip(row.investedInStock)}
+                  >
+                    {formatINR(row.investedInStock)}
+                  </td>
+                  <td
+                    style={{
+                      padding: '10px 8px',
+                      textAlign: 'right',
+                      fontWeight: 700,
+                      color: row.profitLoss >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                    }}
+                    title={getLakhTooltip(row.profitLoss)}
+                  >
+                    {formatINR(row.profitLoss, true)}
+                  </td>
+                  <td
+                    style={{ padding: '10px 8px', textAlign: 'right', fontWeight: 800 }}
+                    title={getLakhTooltip(row.finalAmount)}
+                  >
+                    {formatINR(row.finalAmount)}
+                  </td>
+                </tr>
+              ))}
+              <tr
+                style={{
+                  background: 'var(--color-surface-container)',
+                  fontWeight: 800,
+                  borderTop: '2px solid var(--color-outline-variant)'
+                }}
+              >
+                <td style={{ padding: '12px 8px' }}>TOTAL</td>
+                <td
+                  style={{ padding: '12px 8px', textAlign: 'right' }}
+                  title={getLakhTooltip(data.totals.amountInBank)}
+                >
+                  {formatINR(data.totals.amountInBank)}
+                </td>
+                <td
+                  style={{ padding: '12px 8px', textAlign: 'right' }}
+                  title={getLakhTooltip(data.totals.investedInStock)}
+                >
+                  {formatINR(data.totals.investedInStock)}
+                </td>
+                <td
+                  style={{
+                    padding: '12px 8px',
+                    textAlign: 'right',
+                    color: data.totals.profitLoss >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                  }}
+                  title={getLakhTooltip(data.totals.profitLoss)}
+                >
+                  {formatINR(data.totals.profitLoss, true)}
+                </td>
+                <td
+                  style={{ padding: '12px 8px', textAlign: 'right', color: 'var(--color-primary)' }}
+                  title={getLakhTooltip(data.totals.finalAmount)}
+                >
+                  {formatINR(data.totals.finalAmount)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+};

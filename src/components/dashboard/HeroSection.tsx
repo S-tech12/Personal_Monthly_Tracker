@@ -7,6 +7,7 @@ import { ROUTES } from '../../constants/routes';
 interface HeroSectionProps {
   onOpenVoiceModal: () => void;
   onOpenManualEntry: () => void;
+  onOpenWithdrawMoney: () => void;
   onSendReport: () => void;
   onQuickPrompt?: (promptText: string) => void;
 }
@@ -20,6 +21,7 @@ const QUICK_EXAMPLES = [
 export const HeroSection: React.FC<HeroSectionProps> = ({
   onOpenVoiceModal,
   onOpenManualEntry,
+  onOpenWithdrawMoney,
   onSendReport,
   onQuickPrompt
 }) => {
@@ -131,6 +133,14 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             >
               <span className="material-symbols-outlined">edit_note</span>
               <span>Add Entry Manually</span>
+            </button>
+            <button
+              type="button"
+              className="hero-manual-entry-btn"
+              onClick={onOpenWithdrawMoney}
+            >
+              <span className="material-symbols-outlined">payments</span>
+              <span>Withdraw Money</span>
             </button>
           </div>
         </div>

@@ -7,6 +7,7 @@ export const ROUTES = {
   IPO_STOCK_ACCOUNTS: '/ipo/stock-accounts',
   IPO_DAILY_RETURNS: '/ipo/daily-returns',
   IPO_DAILY_RETURNS_HISTORY: '/ipo/daily-returns/history',
+  IPO_MONTHLY_REPORT: '/ipo/monthly-report',
   IPO_APPLICATIONS: '/ipo/applications',
   IPO_VERIFY: '/ipo/verify',
   IPO_REMINDERS: '/ipo/reminders',

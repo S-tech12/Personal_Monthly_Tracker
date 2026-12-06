@@ -8,7 +8,7 @@ import { formatRupees } from '../../features/ipo-tracker/utils/formatIpo';
 interface CrDrReportModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSend: (accountId: string) => Promise<void>;
+  onSend: (accountId: string, showAdjustments: boolean) => Promise<void>;
   isSending?: boolean;
 }
 
@@ -20,10 +20,12 @@ export const CrDrReportModal: React.FC<CrDrReportModalProps> = ({
 }) => {
   const [accounts, setAccounts] = useState<AccountWithDerived[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [showAdjustments, setShowAdjustments] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setIsLoading(true);
+    setShowAdjustments(false);
     ipoService
       .getAccounts()
       .then(setAccounts)
@@ -32,7 +34,7 @@ export const CrDrReportModal: React.FC<CrDrReportModalProps> = ({
   }, [isOpen]);
 
   const handleSelectAccount = async (accountId: string) => {
-    await onSend(accountId);
+    await onSend(accountId, showAdjustments);
     onClose();
   };
 
@@ -42,6 +44,24 @@ export const CrDrReportModal: React.FC<CrDrReportModalProps> = ({
         <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--color-on-surface-variant)' }}>
           Click an account below to email its Credit / Debit statement from the 1st of this month up to today, including opening and closing balances.
         </p>
+
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            fontSize: '0.85rem',
+            fontWeight: 600,
+            cursor: 'pointer'
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={showAdjustments}
+            onChange={(e) => setShowAdjustments(e.target.checked)}
+          />
+          <span>Show adjustments (include individual return lines in PDF)</span>
+        </label>
 
         {isLoading ? (
           <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--color-on-surface-variant)' }}>

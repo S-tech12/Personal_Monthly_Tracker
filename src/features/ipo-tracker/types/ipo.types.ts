@@ -132,6 +132,7 @@ export interface StockHolding {
   investedAmount: number;
   currentValue: number;
   status: 'holding' | 'sold';
+  purchaseDate?: string;
   notes?: string;
   createdAt?: string;
 }
@@ -152,6 +153,7 @@ export interface AddStockHoldingPayload {
   buyPrice: number;
   currentPrice: number;
   status?: 'holding' | 'sold';
+  date?: string;
   notes?: string;
 }
 
@@ -161,6 +163,7 @@ export interface StockTransactionPayload {
   companyName: string;
   shares: number;
   price: number;
+  date?: string;
 }
 
 export interface DailyReturnEntryInput {
@@ -197,6 +200,66 @@ export interface DailyReturnsHistoryData {
     latestTotalReturn: number;
     latestTotalReturnPct: number;
     bestDay: { date: string; oneDayReturns: number } | null;
+  };
+}
+
+export interface MonthlyReportRow {
+  month: string;
+  monthLabel: string;
+  boughtCompanies: number;
+  boughtInvested: number;
+  withdrawnReceived: number;
+  realisedProfit: number;
+  holdingReturns: number;
+  totalProfitTillDate: number;
+  monthlyPL: number;
+  status: 'PROFIT' | 'LOSS' | 'FLAT';
+  hasActivity: boolean;
+}
+
+export interface MonthlyReportData {
+  range: {
+    fromMonth: string;
+    toMonth: string;
+    earliestMonth: string;
+    currentMonth: string;
+  };
+  accountName: string;
+  accounts: Array<{ id: string; nickname: string; brokerName: string }>;
+  months: MonthlyReportRow[];
+  summary: {
+    profitMonths: number;
+    totalMonths: number;
+    totalProfitTillDate: number;
+    bestMonth: { month: string; monthLabel: string; monthlyPL: number } | null;
+    worstMonth: { month: string; monthLabel: string; monthlyPL: number } | null;
+    totalWithdrawn: number;
+    totalRealisedProfit: number;
+  };
+}
+
+export interface FinalStatementAccountRow {
+  accountId: string;
+  accountName: string;
+  brokerName: string;
+  isCashAccount: boolean;
+  amountInBank: number;
+  investedInStock: number;
+  profitLoss: number;
+  finalAmount: number;
+  hasMissingCurrentPrice: boolean;
+}
+
+export interface FinalStatementData {
+  asOn: string;
+  includeCash: boolean;
+  hasCashAccounts: boolean;
+  rows: FinalStatementAccountRow[];
+  totals: {
+    amountInBank: number;
+    investedInStock: number;
+    profitLoss: number;
+    finalAmount: number;
   };
 }
 

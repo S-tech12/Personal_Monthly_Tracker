@@ -37,6 +37,82 @@ export const expenseService = {
     if (!response.ok) throw new Error(data.message || 'Failed to save expenses');
     return data;
   },
+
+  withdrawMoney: async (payload: {
+    amount: number;
+    accountId: string;
+    purpose: string;
+    description: string;
+    date?: string;
+  }) => {
+    const response = await fetch(`${API_URL}/expenses/withdraw`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || 'Failed to withdraw money');
+    return data;
+  },
+
+  updateExpense: async (
+    id: string,
+    payload: Partial<Pick<Expense, 'title' | 'category' | 'amount' | 'currency' | 'type' | 'date'>> & {
+      ipoAccountId?: string | null;
+      paymentMethod?: 'account' | 'cash';
+    }
+  ) => {
+    const response = await fetch(`${API_URL}/expenses/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || 'Failed to update transaction');
+    return data;
+  },
+
+  createWithdrawalReturn: async (
+    withdrawalId: string,
+    payload: { amount: number; date: string; note?: string }
+  ) => {
+    const response = await fetch(`${API_URL}/expenses/${withdrawalId}/returns`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || 'Failed to return unused money');
+    return data;
+  },
+
+  updateWithdrawalReturn: async (
+    returnId: string,
+    payload: { amount?: number; date?: string; note?: string }
+  ) => {
+    const response = await fetch(`${API_URL}/expenses/returns/${returnId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || 'Failed to update return adjustment');
+    return data;
+  },
+
+  deleteWithdrawalReturn: async (returnId: string) => {
+    const response = await fetch(`${API_URL}/expenses/returns/${returnId}`, {
+      method: 'DELETE',
+      credentials: 'include'
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || 'Failed to delete return adjustment');
+    return data;
+  },
   
   getExpensesByDate: async (date: string): Promise<GetExpensesByDateResponse> => {
     try {

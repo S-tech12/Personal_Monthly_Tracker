@@ -16,6 +16,7 @@ export const IpoTabsNav: React.FC<IpoTabsNavProps> = ({
     { label: 'Accounts', path: `${ROUTES.IPO}/accounts`, icon: 'account_balance' },
     { label: 'Stock Account', path: ROUTES.IPO_STOCK_ACCOUNTS, icon: 'trending_up' },
     { label: 'Daily Returns', path: ROUTES.IPO_DAILY_RETURNS, icon: 'insights' },
+    { label: 'Monthly Report', path: ROUTES.IPO_MONTHLY_REPORT, icon: 'calendar_month' },
     {
       label: 'IPO Tracker',
       path: `${ROUTES.IPO}/applications`,
