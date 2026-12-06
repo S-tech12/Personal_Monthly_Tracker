@@ -15,6 +15,7 @@ import { Section } from '../components/layout/Section';
 import { BackToTop } from '../components/layout/BackToTop';
 import { webauthnService } from '../services/webauthnService';
 import type { RegisteredDevice } from '../services/webauthnService';
+import { useAuth } from '../hooks/useAuth';
 import toast from 'react-hot-toast';
 import '../styles/pages/SettingsPage.css';
 
@@ -39,11 +40,21 @@ export const SettingsPage: React.FC = () => {
   const [categoryLimit, setCategoryLimit] = React.useState('');
 
   // Fingerprint / WebAuthn devices state
+  const { user } = useAuth();
   const webAuthnSupported = webauthnService.isSupported();
   const [devices, setDevices] = React.useState<RegisteredDevice[]>([]);
   const [isDevicesLoading, setIsDevicesLoading] = React.useState(false);
   const [deviceName, setDeviceName] = React.useState(() => webauthnService.getDefaultDeviceName());
   const [isRegisteringDevice, setIsRegisteringDevice] = React.useState(false);
+  const [isTestingFingerprint, setIsTestingFingerprint] = React.useState(false);
+  const [fingerprintStatus, setFingerprintStatus] = React.useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const [passwordModalAction, setPasswordModalAction] = React.useState<
+    | { type: 'enable' }
+    | { type: 'remove'; id: string; name: string }
+    | null
+  >(null);
+  const [confirmPassword, setConfirmPassword] = React.useState('');
+  const [passwordModalError, setPasswordModalError] = React.useState<string | null>(null);
 
   const loadDevices = async () => {
     setIsDevicesLoading(true);
@@ -61,27 +72,81 @@ export const SettingsPage: React.FC = () => {
     loadDevices();
   }, []);
 
-  const handleEnableFingerprint = async () => {
-    setIsRegisteringDevice(true);
-    try {
-      await webauthnService.registerDevice(deviceName.trim() || webauthnService.getDefaultDeviceName());
-      toast.success('Fingerprint enabled on this device!');
-      await loadDevices();
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to enable fingerprint login');
-    } finally {
-      setIsRegisteringDevice(false);
+  const openPasswordConfirmModal = (action: { type: 'enable' } | { type: 'remove'; id: string; name: string }) => {
+    setFingerprintStatus(null);
+    setPasswordModalError(null);
+    setConfirmPassword('');
+    setPasswordModalAction(action);
+  };
+
+  const handleConfirmPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordModalAction) return;
+    if (!confirmPassword) {
+      setPasswordModalError('Please enter your current password.');
+      return;
+    }
+
+    setPasswordModalError(null);
+
+    if (passwordModalAction.type === 'enable') {
+      setIsRegisteringDevice(true);
+      try {
+        await webauthnService.registerDevice(
+          deviceName.trim() || webauthnService.getDefaultDeviceName(),
+          confirmPassword,
+          user?.email
+        );
+        setPasswordModalAction(null);
+        setConfirmPassword('');
+        setFingerprintStatus({ type: 'success', text: 'Fingerprint enabled on this device!' });
+        toast.success('Fingerprint enabled on this device!');
+        await loadDevices();
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to enable fingerprint login';
+        setPasswordModalError(msg);
+        setFingerprintStatus({ type: 'error', text: msg });
+        toast.error(msg);
+      } finally {
+        setIsRegisteringDevice(false);
+      }
+      return;
+    }
+
+    if (passwordModalAction.type === 'remove') {
+      setIsRegisteringDevice(true);
+      try {
+        await webauthnService.removeDevice(passwordModalAction.id, confirmPassword);
+        setPasswordModalAction(null);
+        setConfirmPassword('');
+        setFingerprintStatus({ type: 'success', text: 'Device removed successfully.' });
+        toast.success('Device removed');
+        await loadDevices();
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to remove device';
+        setPasswordModalError(msg);
+        toast.error(msg);
+      } finally {
+        setIsRegisteringDevice(false);
+      }
     }
   };
 
-  const handleRemoveDevice = async (id: string, name: string) => {
-    if (!window.confirm(`Remove fingerprint access for "${name}"?`)) return;
+  const handleTestFingerprint = async () => {
+    setFingerprintStatus(null);
+    setIsTestingFingerprint(true);
     try {
-      await webauthnService.removeDevice(id);
-      toast.success('Device removed');
+      await webauthnService.authenticateWithFingerprint(user?.email);
+      const msg = 'Fingerprint verified! This device is ready for login.';
+      setFingerprintStatus({ type: 'success', text: msg });
+      toast.success(msg);
       await loadDevices();
     } catch (err: any) {
-      toast.error(err.message || 'Failed to remove device');
+      const msg = err?.message || 'Fingerprint test failed.';
+      setFingerprintStatus({ type: 'error', text: msg });
+      toast.error(msg);
+    } finally {
+      setIsTestingFingerprint(false);
     }
   };
 
@@ -307,12 +372,40 @@ export const SettingsPage: React.FC = () => {
                     type="button"
                     variant="primary"
                     icon="fingerprint"
-                    onClick={handleEnableFingerprint}
-                    disabled={isRegisteringDevice}
+                    onClick={() => openPasswordConfirmModal({ type: 'enable' })}
+                    disabled={isRegisteringDevice || devices.length >= 5}
                   >
-                    {isRegisteringDevice ? 'Confirming...' : 'Enable on this device'}
+                    {devices.length >= 5
+                      ? 'Max 5 Devices Reached'
+                      : isRegisteringDevice
+                        ? 'Confirming...'
+                        : 'Enable on this device'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    icon="verified_user"
+                    onClick={handleTestFingerprint}
+                    disabled={isTestingFingerprint || devices.length === 0}
+                  >
+                    {isTestingFingerprint ? 'Testing...' : 'Test fingerprint'}
                   </Button>
                 </div>
+
+                {fingerprintStatus && (
+                  <p
+                    style={{
+                      color:
+                        fingerprintStatus.type === 'error'
+                          ? 'var(--color-error)'
+                          : 'var(--color-secondary)',
+                      fontSize: '0.85rem',
+                      marginBottom: '1rem'
+                    }}
+                  >
+                    {fingerprintStatus.text}
+                  </p>
+                )}
 
                 <div className="settings-toggle-row" style={{ marginBottom: '1rem' }}>
                   <div>
@@ -335,7 +428,7 @@ export const SettingsPage: React.FC = () => {
 
                 <div>
                   <p className="settings-toggle-title" style={{ marginBottom: '0.5rem' }}>
-                    Registered Devices ({devices.length})
+                    Registered Devices ({devices.length}/5)
                   </p>
                   {isDevicesLoading ? (
                     <p className="settings-toggle-desc">Loading devices...</p>
@@ -352,7 +445,8 @@ export const SettingsPage: React.FC = () => {
                           <div>
                             <p className="settings-toggle-title">{dev.deviceName}</p>
                             <p className="settings-toggle-desc">
-                              Added: {new Date(dev.createdAt).toLocaleDateString('en-IN')}
+                              Transports: {(dev.transports && dev.transports.length > 0 ? dev.transports.join(', ') : 'internal')}
+                              {' • '}Added: {new Date(dev.createdAt).toLocaleDateString('en-IN')}
                               {dev.lastUsedAt
                                 ? ` • Last used: ${new Date(dev.lastUsedAt).toLocaleDateString('en-IN')}`
                                 : ''}
@@ -361,7 +455,7 @@ export const SettingsPage: React.FC = () => {
                           <Button
                             type="button"
                             variant="outline"
-                            onClick={() => handleRemoveDevice(dev.id, dev.deviceName)}
+                            onClick={() => openPasswordConfirmModal({ type: 'remove', id: dev.id, name: dev.deviceName })}
                             style={{ padding: '6px 14px', minWidth: 'auto', height: '36px' }}
                           >
                             Remove
@@ -405,6 +499,62 @@ export const SettingsPage: React.FC = () => {
           <div className="form-actions">
             <button type="button" className="btn-cancel" onClick={() => setIsCategoryModalOpen(false)}>Cancel</button>
             <button type="submit" className="btn-submit">Save Changes</button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(passwordModalAction)}
+        onClose={() => {
+          if (!isRegisteringDevice) {
+            setPasswordModalAction(null);
+            setConfirmPassword('');
+            setPasswordModalError(null);
+          }
+        }}
+        title={
+          passwordModalAction?.type === 'remove'
+            ? `Remove "${passwordModalAction.name}"`
+            : 'Confirm Password to Enable Fingerprint'
+        }
+      >
+        <form className="modal-form" onSubmit={handleConfirmPasswordSubmit}>
+          <div className="form-group">
+            <label className="form-label" htmlFor="webauthn-current-password">
+              Current Password
+            </label>
+            <input
+              id="webauthn-current-password"
+              type="password"
+              className="form-input"
+              placeholder="Enter your current password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              autoFocus
+              required
+            />
+            {passwordModalError && (
+              <p style={{ color: 'var(--color-error)', fontSize: '0.8rem', marginTop: '0.4rem' }}>
+                {passwordModalError}
+              </p>
+            )}
+          </div>
+          <div className="form-actions">
+            <button
+              type="button"
+              className="btn-cancel"
+              onClick={() => setPasswordModalAction(null)}
+              disabled={isRegisteringDevice}
+            >
+              Cancel
+            </button>
+            <button type="submit" className="btn-submit" disabled={isRegisteringDevice}>
+              {isRegisteringDevice
+                ? 'Verifying...'
+                : passwordModalAction?.type === 'remove'
+                  ? 'Remove Device'
+                  : 'Continue'}
+            </button>
           </div>
         </form>
       </Modal>

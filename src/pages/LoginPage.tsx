@@ -17,7 +17,7 @@ export const LoginPage: React.FC = () => {
   const [isFingerprintLoading, setIsFingerprintLoading] = useState(false);
   const [fingerprintError, setFingerprintError] = useState<string | null>(null);
   const webAuthnSupported = webauthnService.isSupported();
-  const hasPasskey = webauthnService.hasPasskeyHint();
+  const rememberedEmail = webauthnService.getRememberedEmail();
   const emailInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
   const signInButtonRef = useRef<HTMLButtonElement>(null);
@@ -198,7 +198,7 @@ export const LoginPage: React.FC = () => {
                   {isLoggingIn ? 'Signing In...' : 'Sign In'}
                 </Button>
 
-                {webAuthnSupported && (hasPasskey || email.trim().length > 0) && (
+                {webAuthnSupported && (
                   <>
                     <Button
                       type="button"
@@ -209,7 +209,9 @@ export const LoginPage: React.FC = () => {
                         setFingerprintError(null);
                         setIsFingerprintLoading(true);
                         try {
-                          const user = await webauthnService.authenticateWithFingerprint(email);
+                          const user = await webauthnService.authenticateWithFingerprint(
+                            email.trim() || rememberedEmail || undefined
+                          );
                           login(user);
                           toast.success('Welcome back!');
                           navigate(ROUTES.DASHBOARD);
