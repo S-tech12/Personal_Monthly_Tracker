@@ -2,6 +2,8 @@ import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Header } from '../../../components/common/Header';
 import { BottomNav } from '../../../components/common/BottomNav';
 import { Button } from '../../../components/common/Button';
+import { Table } from '../../../components/common/Table';
+import { RowActionsMenu } from '../../../components/common/RowActionsMenu';
 import { Loader } from '../../../components/common/Loader';
 import { MAIN_NAV_ITEMS } from '../../../constants/navigation';
 import { IpoTabsNav } from '../components/IpoTabsNav';
@@ -9,7 +11,13 @@ import { IpoStatusBadge } from '../components/IpoStatusBadge';
 import { AddApplicationModal } from '../components/AddApplicationModal';
 import { QuickResultModal } from '../components/QuickResultModal';
 import { ipoService } from '../services/ipoService';
-import type { AccountWithDerived, IpoGroup, IpoStatus, UpcomingIpo } from '../types/ipo.types';
+import type {
+  AccountWithDerived,
+  ApplicationSectionGroup,
+  IpoGroup,
+  IpoStatus,
+  UpcomingIpo
+} from '../types/ipo.types';
 import { formatRupees, formatShortDate, getRelativeDateLabel } from '../utils/formatIpo';
 import toast from 'react-hot-toast';
 import '../../../styles/features/ipo-tracker.css';
@@ -26,6 +34,9 @@ const FILTER_OPTIONS: { label: string; value: IpoStatus | 'all' }[] = [
 export const IPOApplicationsPage: React.FC = () => {
   const [activeFilter, setActiveFilter] = useState<IpoStatus | 'all'>('all');
   const [groupedIpos, setGroupedIpos] = useState<IpoGroup[]>([]);
+  const [appliedSections, setAppliedSections] = useState<ApplicationSectionGroup[]>([]);
+  const [allottedSections, setAllottedSections] = useState<ApplicationSectionGroup[]>([]);
+  const [notAllottedSections, setNotAllottedSections] = useState<ApplicationSectionGroup[]>([]);
   const [upcomingIpos, setUpcomingIpos] = useState<UpcomingIpo[]>([]);
   const [accounts, setAccounts] = useState<AccountWithDerived[]>([]);
   const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({});
@@ -61,14 +72,18 @@ export const IPOApplicationsPage: React.FC = () => {
   const loadApplications = async () => {
     setIsLoading(true);
     try {
-      const [groups, upIpos, accList] = await Promise.all([
+      const [groups, upIpos, accList, sections] = await Promise.all([
         ipoService.getGroupedApplications(activeFilter),
         ipoService.getUpcomingIpos(),
-        ipoService.getAccounts()
+        ipoService.getAccounts(),
+        ipoService.getApplicationSections()
       ]);
       setGroupedIpos(groups);
       setUpcomingIpos(upIpos);
       setAccounts(accList);
+      setAppliedSections(sections.applied);
+      setAllottedSections(sections.allotted);
+      setNotAllottedSections(sections.notAllotted);
 
       // By default open all groups
       const openStates: Record<string, boolean> = {};
@@ -171,21 +186,330 @@ export const IPOApplicationsPage: React.FC = () => {
 
         {isLoading ? (
           <Loader text="Loading IPO applications & allotments..." />
-        ) : groupedIpos.length === 0 ? (
-          <div className="empty-state-card">
-            <div className="empty-state-icon">
-              <span className="material-symbols-outlined">folder_open</span>
-            </div>
-            <h3 className="empty-state-title">No Applications Found</h3>
-            <p className="empty-state-desc">
-              No IPO bids found under the &quot;{activeFilter}&quot; filter. Click &quot;+ Add Application&quot; to submit bids.
-            </p>
-            <Button variant="primary" onClick={() => setIsAddApplicationOpen(true)} icon="add">
-              Add Application
-            </Button>
-          </div>
         ) : (
-          <div className="ipo-groups-list">
+          <div className="ipo-tab-stack">
+            {(activeFilter === 'all' || activeFilter === 'applied') && (
+              <section className="ipo-panel">
+                <div className="ipo-panel-header">
+                  <div>
+                    <h2 className="ipo-panel-title">Applied ({appliedSections.length})</h2>
+                    <p className="ipo-panel-sub">Companies with pending IPO applications.</p>
+                  </div>
+                </div>
+
+                {appliedSections.length === 0 ? (
+                  <div className="ipo-empty-inline">
+                    <span>No applied IPOs yet. Click &quot;+ Add Application&quot; above to add one.</span>
+                  </div>
+                ) : (
+                  <Table
+                    data={appliedSections}
+                    keyExtractor={(row) => `tracker-applied-${row.companyName}`}
+                    mobileMode="cards"
+                    columns={[
+                      {
+                        key: 'date',
+                        header: 'Date',
+                        render: (row) => (row.date ? formatShortDate(row.date) : '-')
+                      },
+                      {
+                        key: 'companyName',
+                        header: 'Company Name',
+                        priority: 'primary',
+                        render: (row) => <span className="ipo-row-primary">{row.companyName}</span>
+                      },
+                      {
+                        key: 'accounts',
+                        header: 'Accounts',
+                        render: (row) => (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            {row.accounts.map((a) => (
+                              <div key={a.id} style={{ fontSize: '13px', fontWeight: 600, minHeight: '24px', display: 'flex', alignItems: 'center' }}>
+                                {a.accountNickname}
+                              </div>
+                            ))}
+                          </div>
+                        )
+                      },
+                      {
+                        key: 'status',
+                        header: 'Status',
+                        render: (row) => (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                            {row.accounts.map((a) => (
+                              <div key={a.id} style={{ minHeight: '24px', display: 'flex', alignItems: 'center' }}>
+                                <IpoStatusBadge
+                                  status={a.status}
+                                  appliedLots={a.appliedLots || a.lots}
+                                  allottedLots={a.allottedLots}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        )
+                      },
+                      {
+                        key: 'totalLots',
+                        header: 'Lot Size',
+                        align: 'right',
+                        numeric: true,
+                        priority: 'primary',
+                        render: (row) => (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-end' }}>
+                            {row.accounts.map((a) => {
+                              const appliedL = a.appliedLots || a.lots;
+                              const hasAllottedCount =
+                                a.allottedLots !== null && a.allottedLots !== undefined && a.status !== 'applied';
+                              return (
+                                <div key={a.id} style={{ minHeight: '24px', display: 'flex', alignItems: 'center', fontWeight: 600 }}>
+                                  {hasAllottedCount
+                                    ? `Applied ${appliedL} lot${appliedL === 1 ? '' : 's'}, Allotted ${a.allottedLots} lot${a.allottedLots === 1 ? '' : 's'}`
+                                    : `${appliedL} Lot${appliedL === 1 ? '' : 's'}`}
+                                </div>
+                              );
+                            })}
+                            {row.accounts.length > 1 && (
+                              <div style={{ fontSize: '11px', color: 'var(--color-on-surface-variant)', fontWeight: 700 }}>
+                                Total: {row.totalLots} Lots
+                              </div>
+                            )}
+                          </div>
+                        )
+                      },
+                      {
+                        key: 'actions',
+                        header: '',
+                        isActions: true,
+                        align: 'right',
+                        render: (row) => (
+                          <RowActionsMenu
+                            ariaLabel={`Actions for ${row.companyName}`}
+                            items={[
+                              {
+                                label: 'Update Result',
+                                icon: 'how_to_reg',
+                                onClick: async () => {
+                                  const groups = await ipoService.getGroupedApplications('applied');
+                                  const match = groups.find((g) => g.ipoName === row.companyName);
+                                  if (match) {
+                                    setSelectedGroupForResult(match);
+                                    setIsQuickResultOpen(true);
+                                  } else {
+                                    toast.error(`No pending applications found for ${row.companyName}.`);
+                                  }
+                                }
+                              }
+                            ]}
+                          />
+                        )
+                      }
+                    ]}
+                  />
+                )}
+              </section>
+            )}
+
+            {(activeFilter === 'all' || activeFilter === 'allotted') && (
+              <section className="ipo-panel">
+                <div className="ipo-panel-header">
+                  <div>
+                    <h2 className="ipo-panel-title">Allotted ({allottedSections.length})</h2>
+                    <p className="ipo-panel-sub">IPOs where allotment was received.</p>
+                  </div>
+                </div>
+
+                {allottedSections.length === 0 ? (
+                  <div className="ipo-empty-inline">
+                    <span>No allotted IPOs yet.</span>
+                  </div>
+                ) : (
+                  <Table
+                    data={allottedSections}
+                    keyExtractor={(row) => `tracker-allotted-${row.companyName}`}
+                    mobileMode="cards"
+                    columns={[
+                      {
+                        key: 'date',
+                        header: 'Date',
+                        render: (row) => (row.date ? formatShortDate(row.date) : '-')
+                      },
+                      {
+                        key: 'companyName',
+                        header: 'Company Name',
+                        priority: 'primary',
+                        render: (row) => <span className="ipo-row-primary">{row.companyName}</span>
+                      },
+                      {
+                        key: 'accounts',
+                        header: 'Accounts',
+                        render: (row) => (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            {row.accounts.map((a) => (
+                              <div key={a.id} style={{ fontSize: '13px', fontWeight: 600, minHeight: '24px', display: 'flex', alignItems: 'center' }}>
+                                {a.accountNickname}
+                              </div>
+                            ))}
+                          </div>
+                        )
+                      },
+                      {
+                        key: 'status',
+                        header: 'Status',
+                        render: (row) => (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                            {row.accounts.map((a) => (
+                              <div key={a.id} style={{ minHeight: '24px', display: 'flex', alignItems: 'center' }}>
+                                <IpoStatusBadge
+                                  status={a.status}
+                                  appliedLots={a.appliedLots || a.lots}
+                                  allottedLots={a.allottedLots}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        )
+                      },
+                      {
+                        key: 'totalLots',
+                        header: 'Lot Size',
+                        align: 'right',
+                        numeric: true,
+                        priority: 'primary',
+                        render: (row) => (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-end' }}>
+                            {row.accounts.map((a) => {
+                              const appliedL = a.appliedLots || a.lots;
+                              const hasAllottedCount =
+                                a.allottedLots !== null && a.allottedLots !== undefined && a.status !== 'applied';
+                              return (
+                                <div key={a.id} style={{ minHeight: '24px', display: 'flex', alignItems: 'center', fontWeight: 600 }}>
+                                  {hasAllottedCount
+                                    ? `Applied ${appliedL} lot${appliedL === 1 ? '' : 's'}, Allotted ${a.allottedLots} lot${a.allottedLots === 1 ? '' : 's'}`
+                                    : `${appliedL} Lot${appliedL === 1 ? '' : 's'}`}
+                                </div>
+                              );
+                            })}
+                            {row.accounts.length > 1 && (
+                              <div style={{ fontSize: '11px', color: 'var(--color-on-surface-variant)', fontWeight: 700 }}>
+                                Total: {row.totalLots} Lots
+                              </div>
+                            )}
+                          </div>
+                        )
+                      }
+                    ]}
+                  />
+                )}
+              </section>
+            )}
+
+            {(activeFilter === 'all' || activeFilter === 'not_allotted') && (
+              <section className="ipo-panel">
+                <div className="ipo-panel-header">
+                  <div>
+                    <h2 className="ipo-panel-title">Not Allotted ({notAllottedSections.length})</h2>
+                    <p className="ipo-panel-sub">Closed IPOs where allotment was not received.</p>
+                  </div>
+                </div>
+
+                {notAllottedSections.length === 0 ? (
+                  <div className="ipo-empty-inline">
+                    <span>No not-allotted IPOs yet.</span>
+                  </div>
+                ) : (
+                  <Table
+                    data={notAllottedSections}
+                    keyExtractor={(row) => `tracker-not-allotted-${row.companyName}`}
+                    mobileMode="cards"
+                    columns={[
+                      {
+                        key: 'date',
+                        header: 'Date',
+                        render: (row) => (row.date ? formatShortDate(row.date) : '-')
+                      },
+                      {
+                        key: 'companyName',
+                        header: 'Company Name',
+                        priority: 'primary',
+                        render: (row) => <span className="ipo-row-primary">{row.companyName}</span>
+                      },
+                      {
+                        key: 'accounts',
+                        header: 'Accounts',
+                        render: (row) => (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            {row.accounts.map((a) => (
+                              <div key={a.id} style={{ fontSize: '13px', fontWeight: 600, minHeight: '24px', display: 'flex', alignItems: 'center' }}>
+                                {a.accountNickname}
+                              </div>
+                            ))}
+                          </div>
+                        )
+                      },
+                      {
+                        key: 'status',
+                        header: 'Status',
+                        render: (row) => (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                            {row.accounts.map((a) => (
+                              <div key={a.id} style={{ minHeight: '24px', display: 'flex', alignItems: 'center' }}>
+                                <IpoStatusBadge
+                                  status={a.status}
+                                  appliedLots={a.appliedLots || a.lots}
+                                  allottedLots={a.allottedLots}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        )
+                      },
+                      {
+                        key: 'totalLots',
+                        header: 'Lot Size',
+                        align: 'right',
+                        numeric: true,
+                        priority: 'primary',
+                        render: (row) => (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-end' }}>
+                            {row.accounts.map((a) => {
+                              const appliedL = a.appliedLots || a.lots;
+                              const hasAllottedCount =
+                                a.allottedLots !== null && a.allottedLots !== undefined && a.status !== 'applied';
+                              return (
+                                <div key={a.id} style={{ minHeight: '24px', display: 'flex', alignItems: 'center', fontWeight: 600 }}>
+                                  {hasAllottedCount
+                                    ? `Applied ${appliedL} lot${appliedL === 1 ? '' : 's'}, Allotted ${a.allottedLots} lot${a.allottedLots === 1 ? '' : 's'}`
+                                    : `${appliedL} Lot${appliedL === 1 ? '' : 's'}`}
+                                </div>
+                              );
+                            })}
+                            {row.accounts.length > 1 && (
+                              <div style={{ fontSize: '11px', color: 'var(--color-on-surface-variant)', fontWeight: 700 }}>
+                                Total: {row.totalLots} Lots
+                              </div>
+                            )}
+                          </div>
+                        )
+                      }
+                    ]}
+                  />
+                )}
+              </section>
+            )}
+
+            {(activeFilter === 'listed' || activeFilter === 'sold') && (
+              groupedIpos.length === 0 ? (
+                <div className="empty-state-card">
+                  <div className="empty-state-icon">
+                    <span className="material-symbols-outlined">folder_open</span>
+                  </div>
+                  <h3 className="empty-state-title">No Applications Found</h3>
+                  <p className="empty-state-desc">
+                    No IPO bids found under the &quot;{activeFilter}&quot; filter.
+                  </p>
+                </div>
+              ) : (
+                <div className="ipo-groups-list">
             {groupedIpos.map((group) => {
               const isOpen = Boolean(collapsedMap[group.ipoName]);
 
@@ -237,14 +561,16 @@ export const IPOApplicationsPage: React.FC = () => {
                     </div>
 
                     <div className="ipo-group-right">
-                      <Button
-                        variant="outline"
-                        className="ipo-update-result-btn"
-                        onClick={(e) => handleOpenResultModal(group, e)}
-                        icon="rule"
-                      >
-                        Update Result
-                      </Button>
+                      {group.primaryStatus === 'applied' && (
+                        <Button
+                          variant="outline"
+                          className="ipo-update-result-btn"
+                          onClick={(e) => handleOpenResultModal(group, e)}
+                          icon="rule"
+                        >
+                          Update Result
+                        </Button>
+                      )}
                     </div>
                   </div>
 
@@ -325,6 +651,9 @@ export const IPOApplicationsPage: React.FC = () => {
                 </div>
               );
             })}
+                </div>
+              )
+            )}
           </div>
         )}
       </main>
