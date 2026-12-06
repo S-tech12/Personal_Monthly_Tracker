@@ -91,7 +91,7 @@ export const QuickResultModal: React.FC<QuickResultModalProps> = ({
         applicationId: app.id,
         status: resultsMap[app.id] || 'not_allotted',
         accountNickname: app.accountNickname || 'Account',
-        amount: app.amountBlocked || 15000
+        amount: app.amountBlocked || 0
       }));
 
       await ipoService.updateResult(updates);
@@ -178,53 +178,89 @@ export const QuickResultModal: React.FC<QuickResultModalProps> = ({
             </div>
           </div>
 
-          {/* Account rows */}
+          {/* Account rows grouped/labelled by company name */}
           <div className="result-modal-account-list">
-            {ipoGroup.applications.map((app) => {
-              const currentSelection = resultsMap[app.id] || 'not_allotted';
-              const isChecked = Boolean(selectedIds[app.id]);
-              return (
-                <div key={app.id} className="result-modal-account-row">
-                  {/* Checkbox + Account info */}
-                  <div className="result-modal-account-info" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => handleToggleSelect(app.id)}
-                      aria-label={`Select ${app.accountNickname || 'Account'}`}
-                    />
-                    <div>
-                      <div className="result-modal-account-name">
-                        {app.accountNickname || 'Account'}
-                      </div>
-                      <div className="result-modal-account-meta">
-                        {formatRupees(app.amountBlocked || 15000)} &nbsp;•&nbsp; {app.lots} Lot{app.lots > 1 ? 's' : ''}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Segmented toggle — large tap targets */}
-                  <div className="segmented-toggle result-toggle">
-                    <button
-                      type="button"
-                      className={`segmented-toggle-btn${currentSelection === 'allotted' ? ' active allotted' : ''}`}
-                      onClick={() => handleToggle(app.id, 'allotted')}
-                    >
-                      <span className="material-symbols-outlined" style={{ fontSize: '16px', verticalAlign: 'middle' }}>check</span>
-                      {' '}Allotted
-                    </button>
-                    <button
-                      type="button"
-                      className={`segmented-toggle-btn${currentSelection === 'not_allotted' ? ' active not_allotted' : ''}`}
-                      onClick={() => handleToggle(app.id, 'not_allotted')}
-                    >
-                      <span className="material-symbols-outlined" style={{ fontSize: '16px', verticalAlign: 'middle' }}>close</span>
-                      {' '}Not Allotted
-                    </button>
-                  </div>
-                </div>
+            {(() => {
+              const distinctCompanies = Array.from(
+                new Set(ipoGroup.applications.map((a) => a.ipoName || ipoGroup.ipoName))
               );
-            })}
+              const showCompanyGroupHeaders = distinctCompanies.length > 1;
+
+              return distinctCompanies.map((company) => {
+                const companyApps = ipoGroup.applications.filter(
+                  (a) => (a.ipoName || ipoGroup.ipoName) === company
+                );
+                return (
+                  <div key={company} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    {showCompanyGroupHeaders && (
+                      <div
+                        style={{
+                          fontSize: '0.8rem',
+                          fontWeight: 800,
+                          color: 'var(--color-primary)',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.04em',
+                          paddingTop: '4px',
+                          overflowWrap: 'anywhere'
+                        }}
+                      >
+                        {company}
+                      </div>
+                    )}
+                    {companyApps.map((app) => {
+                      const currentSelection = resultsMap[app.id] || 'not_allotted';
+                      const isChecked = Boolean(selectedIds[app.id]);
+                      const companyTitle = app.ipoName || ipoGroup.ipoName;
+                      return (
+                        <div key={app.id} className="result-modal-account-row">
+                          {/* Checkbox + Company & Account info */}
+                          <div className="result-modal-account-info" style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', minWidth: 0 }}>
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => handleToggleSelect(app.id)}
+                              aria-label={`Select ${companyTitle} - ${app.accountNickname || 'Account'}`}
+                              style={{ marginTop: '4px', flexShrink: 0 }}
+                            />
+                            <div style={{ minWidth: 0 }}>
+                              <div className="result-modal-account-name" style={{ overflowWrap: 'anywhere' }}>
+                                {companyTitle}
+                              </div>
+                              <div className="result-modal-account-meta" style={{ overflowWrap: 'anywhere' }}>
+                                {app.accountNickname || 'Account'}
+                                {app.brokerName ? ` (${app.brokerName})` : ''} &nbsp;•&nbsp;{' '}
+                                {formatRupees(app.amountBlocked || 0)} &nbsp;•&nbsp; {app.lots} Lot
+                                {app.lots > 1 ? 's' : ''}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Segmented toggle — large tap targets */}
+                          <div className="segmented-toggle result-toggle">
+                            <button
+                              type="button"
+                              className={`segmented-toggle-btn${currentSelection === 'allotted' ? ' active allotted' : ''}`}
+                              onClick={() => handleToggle(app.id, 'allotted')}
+                            >
+                              <span className="material-symbols-outlined" style={{ fontSize: '16px', verticalAlign: 'middle' }}>check</span>
+                              {' '}Allotted
+                            </button>
+                            <button
+                              type="button"
+                              className={`segmented-toggle-btn${currentSelection === 'not_allotted' ? ' active not_allotted' : ''}`}
+                              onClick={() => handleToggle(app.id, 'not_allotted')}
+                            >
+                              <span className="material-symbols-outlined" style={{ fontSize: '16px', verticalAlign: 'middle' }}>close</span>
+                              {' '}Not Allotted
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              });
+            })()}
           </div>
 
           {/* Footnote */}

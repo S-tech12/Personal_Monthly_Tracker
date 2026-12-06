@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Header } from '../../../components/common/Header';
 import { BottomNav } from '../../../components/common/BottomNav';
 import { Button } from '../../../components/common/Button';
+import { Table } from '../../../components/common/Table';
 import { Loader } from '../../../components/common/Loader';
 import { MAIN_NAV_ITEMS } from '../../../constants/navigation';
 import { IpoTabsNav } from '../components/IpoTabsNav';
@@ -80,16 +81,6 @@ export const IPOMonthlyReportPage: React.FC = () => {
     }
   };
 
-  if (isLoading && !report) {
-    return (
-      <div className="ipo-page">
-        <Header title="Spendly" navItems={MAIN_NAV_ITEMS} />
-        <Loader text="Calculating monthly report..." />
-        <BottomNav navItems={MAIN_NAV_ITEMS} />
-      </div>
-    );
-  }
-
   const months = report?.months || [];
   const summary = report?.summary;
   const maxAbsPL = Math.max(1, ...months.map((m) => Math.abs(m.monthlyPL)));
@@ -135,6 +126,11 @@ export const IPOMonthlyReportPage: React.FC = () => {
         </div>
 
         <IpoTabsNav />
+
+        {isLoading && !report ? (
+          <Loader text="Calculating monthly report..." />
+        ) : (
+          <>
 
         {/* Filters: Month Range + Account */}
         <div
@@ -410,22 +406,111 @@ export const IPOMonthlyReportPage: React.FC = () => {
               No monthly data yet for the selected range and account.
             </div>
           ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--color-outline-variant)', textAlign: 'left' }}>
-                    <th style={{ padding: '10px 8px' }}>Month</th>
-                    <th style={{ padding: '10px 8px', textAlign: 'right' }}>Bought / Allotted</th>
-                    <th style={{ padding: '10px 8px', textAlign: 'right' }}>Withdrawn (Rcvd)</th>
-                    <th style={{ padding: '10px 8px', textAlign: 'right' }}>Realised Profit</th>
-                    <th style={{ padding: '10px 8px', textAlign: 'right' }}>Holding Returns</th>
-                    <th style={{ padding: '10px 8px', textAlign: 'right' }}>Total Profit Till Date</th>
-                    <th style={{ padding: '10px 8px', textAlign: 'right' }}>Monthly P/L</th>
-                    <th style={{ padding: '10px 8px', textAlign: 'center' }}>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {months.map((r) => {
+            <Table
+              data={months}
+              keyExtractor={(r) => r.month}
+              mobileMode="priority"
+              stickyFirstColumn
+              columns={[
+                {
+                  key: 'monthLabel',
+                  header: 'Month',
+                  priority: 'primary',
+                  render: (r) => <span style={{ fontWeight: 700 }}>{r.monthLabel}</span>
+                },
+                {
+                  key: 'monthlyPL',
+                  header: 'Monthly P/L',
+                  align: 'right',
+                  numeric: true,
+                  priority: 'primary',
+                  render: (r) => (
+                    <span
+                      style={{
+                        fontWeight: 800,
+                        color: r.monthlyPL >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                      }}
+                    >
+                      {formatINR(r.monthlyPL, true)}
+                    </span>
+                  )
+                },
+                {
+                  key: 'boughtInvested',
+                  header: 'Bought / Allotted',
+                  align: 'right',
+                  numeric: true,
+                  priority: 'high',
+                  render: (r) => (
+                    <div>
+                      <div>{formatINR(r.boughtInvested)}</div>
+                      <div style={{ fontSize: '11px', color: 'var(--color-on-surface-variant)' }}>
+                        {r.boughtCompanies} {r.boughtCompanies === 1 ? 'company' : 'companies'}
+                      </div>
+                    </div>
+                  )
+                },
+                {
+                  key: 'totalProfitTillDate',
+                  header: 'Total Profit Till Date',
+                  align: 'right',
+                  numeric: true,
+                  priority: 'high',
+                  render: (r) => (
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        color: r.totalProfitTillDate >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                      }}
+                    >
+                      {formatINR(r.totalProfitTillDate, true)}
+                    </span>
+                  )
+                },
+                {
+                  key: 'withdrawnReceived',
+                  header: 'Withdrawn (Rcvd)',
+                  align: 'right',
+                  numeric: true,
+                  render: (r) => formatINR(r.withdrawnReceived)
+                },
+                {
+                  key: 'realisedProfit',
+                  header: 'Realised Profit',
+                  align: 'right',
+                  numeric: true,
+                  render: (r) => (
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        color: r.realisedProfit >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                      }}
+                    >
+                      {formatINR(r.realisedProfit, true)}
+                    </span>
+                  )
+                },
+                {
+                  key: 'holdingReturns',
+                  header: 'Holding Returns',
+                  align: 'right',
+                  numeric: true,
+                  render: (r) => (
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        color: r.holdingReturns >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                      }}
+                    >
+                      {formatINR(r.holdingReturns, true)}
+                    </span>
+                  )
+                },
+                {
+                  key: 'status',
+                  header: 'Status',
+                  align: 'center',
+                  render: (r) => {
                     const statusColor =
                       r.status === 'PROFIT'
                         ? 'var(--color-secondary)'
@@ -433,77 +518,27 @@ export const IPOMonthlyReportPage: React.FC = () => {
                           ? 'var(--color-error)'
                           : 'var(--color-on-surface-variant)';
                     return (
-                      <tr key={r.month} style={{ borderBottom: '1px solid var(--color-outline-variant)' }}>
-                        <td style={{ padding: '10px 8px', fontWeight: 700 }}>{r.monthLabel}</td>
-                        <td style={{ padding: '10px 8px', textAlign: 'right' }}>
-                          <div>{formatINR(r.boughtInvested)}</div>
-                          <div style={{ fontSize: '11px', color: 'var(--color-on-surface-variant)' }}>
-                            {r.boughtCompanies} {r.boughtCompanies === 1 ? 'company' : 'companies'}
-                          </div>
-                        </td>
-                        <td style={{ padding: '10px 8px', textAlign: 'right' }}>{formatINR(r.withdrawnReceived)}</td>
-                        <td
-                          style={{
-                            padding: '10px 8px',
-                            textAlign: 'right',
-                            fontWeight: 700,
-                            color: r.realisedProfit >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
-                          }}
-                        >
-                          {formatINR(r.realisedProfit, true)}
-                        </td>
-                        <td
-                          style={{
-                            padding: '10px 8px',
-                            textAlign: 'right',
-                            fontWeight: 700,
-                            color: r.holdingReturns >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
-                          }}
-                        >
-                          {formatINR(r.holdingReturns, true)}
-                        </td>
-                        <td
-                          style={{
-                            padding: '10px 8px',
-                            textAlign: 'right',
-                            fontWeight: 700,
-                            color: r.totalProfitTillDate >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
-                          }}
-                        >
-                          {formatINR(r.totalProfitTillDate, true)}
-                        </td>
-                        <td
-                          style={{
-                            padding: '10px 8px',
-                            textAlign: 'right',
-                            fontWeight: 800,
-                            color: r.monthlyPL >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
-                          }}
-                        >
-                          {formatINR(r.monthlyPL, true)}
-                        </td>
-                        <td style={{ padding: '10px 8px', textAlign: 'center' }}>
-                          <span
-                            style={{
-                              padding: '3px 8px',
-                              borderRadius: '999px',
-                              fontSize: '11px',
-                              fontWeight: 700,
-                              color: statusColor,
-                              background: `color-mix(in srgb, ${statusColor} 14%, transparent)`
-                            }}
-                          >
-                            {r.status}
-                          </span>
-                        </td>
-                      </tr>
+                      <span
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: '999px',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          color: statusColor,
+                          background: `color-mix(in srgb, ${statusColor} 14%, transparent)`
+                        }}
+                      >
+                        {r.status}
+                      </span>
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                  }
+                }
+              ]}
+            />
           )}
         </section>
+          </>
+        )}
       </main>
 
       <BottomNav navItems={MAIN_NAV_ITEMS} />

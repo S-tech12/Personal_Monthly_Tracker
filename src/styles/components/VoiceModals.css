@@ -32,7 +32,7 @@
   box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.35);
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
   overflow: hidden;
   z-index: 9991;
 }
@@ -82,7 +82,7 @@
 
 .voice-modal-title {
   font-family: var(--font-family-display);
-  font-size: 1.25rem;
+  font-size: var(--text-xl);
   font-weight: 700;
   color: var(--color-on-surface);
   margin: 0;
@@ -581,8 +581,13 @@
 
 /* Spin animation for loading buttons */
 @keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .spin-icon {

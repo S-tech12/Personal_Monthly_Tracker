@@ -5,9 +5,7 @@ import type {
   IpoGroup,
   IpoStatus,
   IpoSummaryStats,
-  Reminder,
   ApplyIpoPayload,
-  ReminderSettings,
   UpcomingIpo,
   AddUpcomingIpoPayload,
   StockAccountSummary,
@@ -21,246 +19,15 @@ import type {
   MonthlyReportData,
   FinalStatementData
 } from '../types/ipo.types';
-import { getTodayDateString, addDaysToDate, isDateTodayOrPassed, getDaysDifferenceFromToday } from '../utils/formatIpo';
+import { getTodayDateString, isDateTodayOrPassed, getDaysDifferenceFromToday } from '../utils/formatIpo';
 import { API_URL } from '../../../services/apiConfig';
 
 const STORAGE_KEY = 'voicespend_ipo_tracker_state_v2';
-const SETTINGS_KEY = 'voicespend_ipo_reminders_settings_v1';
-
-// Initial 5 realistic accounts
-const INITIAL_ACCOUNTS: Account[] = [
-  {
-    id: 'acc-1',
-    nickname: 'Zerodha - Self',
-    brokerName: 'Zerodha',
-    balance: 250000,
-    lastVerifiedAt: new Date().toISOString() // verified today
-  },
-  {
-    id: 'acc-2',
-    nickname: 'Zerodha - Dad',
-    brokerName: 'Zerodha',
-    balance: 180000,
-    lastVerifiedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString() // 3 days ago
-  },
-  {
-    id: 'acc-3',
-    nickname: 'Groww - Mom',
-    brokerName: 'Groww',
-    balance: 95000,
-    lastVerifiedAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString() // 5 days ago
-  },
-  {
-    id: 'acc-4',
-    nickname: 'Angel One - Brother',
-    brokerName: 'Angel One',
-    balance: 120000,
-    lastVerifiedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString() // 1 day ago
-  },
-  {
-    id: 'acc-5',
-    nickname: 'HDFC Sky - Wife',
-    brokerName: 'HDFC Sky',
-    balance: 310000,
-    lastVerifiedAt: new Date().toISOString() // verified today
-  }
-];
-
 const today = getTodayDateString();
-
-// Initial 6 IPO applications covering every status
-const INITIAL_APPLICATIONS: IpoApplication[] = [
-  // 1. Waaree Energies IPO (Needs Action! Allotment date is today)
-  {
-    id: 'app-waaree-1',
-    ipoName: 'Waaree Energies IPO',
-    accountId: 'acc-1',
-    amountBlocked: 14850,
-    lots: 1,
-    appliedDate: addDaysToDate(today, -3),
-    allotmentDate: today, // Today!
-    refundDate: addDaysToDate(today, 1),
-    status: 'applied',
-    notes: 'Renewable energy player, strong GMP'
-  },
-  {
-    id: 'app-waaree-2',
-    ipoName: 'Waaree Energies IPO',
-    accountId: 'acc-5',
-    amountBlocked: 14850,
-    lots: 1,
-    appliedDate: addDaysToDate(today, -3),
-    allotmentDate: today,
-    refundDate: addDaysToDate(today, 1),
-    status: 'applied',
-    notes: 'High subscription demand'
-  },
-  // 2. Tata Capital IPO (Upcoming Allotment in 2 days)
-  {
-    id: 'app-tata-1',
-    ipoName: 'Tata Capital IPO',
-    accountId: 'acc-1',
-    amountBlocked: 15000,
-    lots: 1,
-    appliedDate: addDaysToDate(today, -1),
-    allotmentDate: addDaysToDate(today, 2),
-    refundDate: addDaysToDate(today, 3),
-    status: 'applied',
-    notes: 'Tata Group NBFC'
-  },
-  {
-    id: 'app-tata-2',
-    ipoName: 'Tata Capital IPO',
-    accountId: 'acc-2',
-    amountBlocked: 15000,
-    lots: 1,
-    appliedDate: addDaysToDate(today, -1),
-    allotmentDate: addDaysToDate(today, 2),
-    refundDate: addDaysToDate(today, 3),
-    status: 'applied',
-    notes: 'Tata Group NBFC'
-  },
-  {
-    id: 'app-tata-3',
-    ipoName: 'Tata Capital IPO',
-    accountId: 'acc-3',
-    amountBlocked: 15000,
-    lots: 1,
-    appliedDate: addDaysToDate(today, -1),
-    allotmentDate: addDaysToDate(today, 2),
-    refundDate: addDaysToDate(today, 3),
-    status: 'applied',
-    notes: 'Tata Group NBFC'
-  },
-  // 3. Swiggy IPO (Allotted)
-  {
-    id: 'app-swiggy-1',
-    ipoName: 'Swiggy IPO',
-    accountId: 'acc-1',
-    amountBlocked: 0,
-    lots: 1,
-    appliedDate: addDaysToDate(today, -14),
-    allotmentDate: addDaysToDate(today, -10),
-    refundDate: addDaysToDate(today, -9),
-    status: 'allotted',
-    listingDate: addDaysToDate(today, -7),
-    notes: 'Holding 390 shares'
-  },
-  // 4. NTPC Green Energy IPO (Not Allotted - amount unblocked)
-  {
-    id: 'app-ntpc-1',
-    ipoName: 'NTPC Green Energy IPO',
-    accountId: 'acc-4',
-    amountBlocked: 0,
-    lots: 1,
-    appliedDate: addDaysToDate(today, -20),
-    allotmentDate: addDaysToDate(today, -16),
-    refundDate: addDaysToDate(today, -15),
-    status: 'not_allotted',
-    notes: 'Refund unblocked in bank account'
-  },
-  // 5. Hyundai Motor India IPO (Listed)
-  {
-    id: 'app-hyundai-1',
-    ipoName: 'Hyundai Motor India IPO',
-    accountId: 'acc-5',
-    amountBlocked: 0,
-    lots: 1,
-    appliedDate: addDaysToDate(today, -30),
-    allotmentDate: addDaysToDate(today, -26),
-    refundDate: addDaysToDate(today, -25),
-    status: 'listed',
-    listingDate: addDaysToDate(today, -24),
-    notes: 'Listed on NSE & BSE'
-  },
-  // 6. Premier Energies IPO (Sold)
-  {
-    id: 'app-premier-1',
-    ipoName: 'Premier Energies IPO',
-    accountId: 'acc-2',
-    amountBlocked: 0,
-    lots: 2,
-    appliedDate: addDaysToDate(today, -45),
-    allotmentDate: addDaysToDate(today, -41),
-    refundDate: addDaysToDate(today, -40),
-    status: 'sold',
-    listingDate: addDaysToDate(today, -39),
-    notes: 'Sold on listing day with 110% listing gain'
-  }
-];
-
-// Initial reminders
-const INITIAL_REMINDERS: Reminder[] = [
-  {
-    id: 'rem-1',
-    type: 'allotment',
-    ipoApplicationId: 'app-waaree-1',
-    accountId: 'acc-1',
-    title: 'Check allotment for Waaree Energies IPO',
-    description: 'Allotment basis scheduled for finalization today for Zerodha - Self & HDFC Sky.',
-    dueDate: today,
-    status: 'due'
-  },
-  {
-    id: 'rem-2',
-    type: 'allotment',
-    ipoApplicationId: 'app-tata-1',
-    accountId: 'acc-1',
-    title: 'Tata Capital IPO Allotment Status',
-    description: 'Check allotment on registrar portal (KFintech) for Dad, Mom & Self.',
-    dueDate: addDaysToDate(today, 2),
-    status: 'upcoming'
-  },
-  {
-    id: 'rem-3',
-    type: 'refund',
-    ipoApplicationId: 'app-waaree-1',
-    accountId: 'acc-1',
-    title: 'Check mandate unblock / refund for Waaree Energies',
-    description: 'Verify bank unblock if unallotted in HDFC / ICICI UPI.',
-    dueDate: addDaysToDate(today, 1),
-    status: 'upcoming'
-  },
-  {
-    id: 'rem-4',
-    type: 'verify',
-    accountId: 'acc-3',
-    title: 'Verify Groww - Mom account balance',
-    description: 'Last verified 5 days ago. Reconcile with Groww app ledger.',
-    dueDate: today,
-    status: 'due'
-  }
-];
-
-const INITIAL_UPCOMING_IPOS: UpcomingIpo[] = [
-  {
-    id: 'up-1',
-    companyName: 'Swiggy Limited',
-    priceBand: '₹371 - ₹390',
-    shares: 38,
-    openingDate: addDaysToDate(today, 1),
-    closingDate: addDaysToDate(today, 3),
-    resultDate: addDaysToDate(today, 5),
-    listingDate: addDaysToDate(today, 7),
-    status: 'upcoming'
-  },
-  {
-    id: 'up-2',
-    companyName: 'NTPC Green Energy',
-    priceBand: '₹102 - ₹108',
-    shares: 138,
-    openingDate: addDaysToDate(today, 4),
-    closingDate: addDaysToDate(today, 6),
-    resultDate: addDaysToDate(today, 8),
-    listingDate: addDaysToDate(today, 10),
-    status: 'upcoming'
-  }
-];
 
 interface StoredState {
   accounts: Account[];
   applications: IpoApplication[];
-  reminders: Reminder[];
   upcomingIpos?: UpcomingIpo[];
   lastParams: { lots: number; amount: number };
 }
@@ -280,7 +47,6 @@ class IpoService {
         return {
           accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
           applications: Array.isArray(parsed.applications) ? parsed.applications : [],
-          reminders: Array.isArray(parsed.reminders) ? parsed.reminders : [],
           upcomingIpos: Array.isArray(parsed.upcomingIpos) ? parsed.upcomingIpos : [],
           lastParams: parsed.lastParams || { lots: 1, amount: 15000 }
         };
@@ -292,7 +58,6 @@ class IpoService {
     const defaultState: StoredState = {
       accounts: [],
       applications: [],
-      reminders: [],
       upcomingIpos: [],
       lastParams: { lots: 1, amount: 15000 }
     };
@@ -447,7 +212,6 @@ class IpoService {
 
     this.state.accounts = this.state.accounts.filter((a) => a.id !== id);
     this.state.applications = this.state.applications.filter((a) => a.accountId !== id);
-    this.state.reminders = this.state.reminders.filter((r) => r.accountId !== id);
     this.saveState(this.state);
     return true;
   }
@@ -743,18 +507,6 @@ class IpoService {
 
       createdApps.push(newApp);
       this.state.applications.unshift(newApp);
-
-      // Auto-generate reminder for allotment
-      this.state.reminders.push({
-        id: `rem-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-        type: 'allotment',
-        ipoApplicationId: newApp.id,
-        accountId: accId,
-        title: `Check allotment for ${newApp.ipoName}`,
-        description: `Allotment status due for ${acc.nickname}`,
-        dueDate: payload.allotmentDate,
-        status: 'upcoming'
-      });
     }
 
     // Save last used lots & amount
@@ -875,73 +627,39 @@ class IpoService {
     actualBalance: number,
     adjustToActual: boolean = false
   ): Promise<{ account: Account; difference: number; adjusted: boolean }> {
-    const accIndex = this.state.accounts.findIndex((a) => a.id === accountId);
-    if (accIndex === -1) {
-      throw new Error('Account not found');
-    }
-
-    const acc = this.state.accounts[accIndex];
-    const difference = actualBalance - acc.balance;
-
-    if (adjustToActual || Math.abs(difference) === 0) {
-      acc.balance = actualBalance;
-    }
-
-    acc.lastVerifiedAt = new Date().toISOString();
-    this.state.accounts[accIndex] = acc;
-
-    // Mark any pending verify reminder for this account as done
-    this.state.reminders = this.state.reminders.map((r) => {
-      if (r.type === 'verify' && r.accountId === accountId) {
-        return { ...r, status: 'done' };
-      }
-      return r;
+    const response = await fetch(`${API_URL}/ipo/accounts/${accountId}/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ actualBalance, adjustToActual })
     });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok || !json.data?.account) {
+      throw new Error(json.message || 'Failed to verify account balance');
+    }
 
-    this.saveState(this.state);
-    return {
-      account: acc,
-      difference,
-      adjusted: adjustToActual
+    const srv = json.data.account;
+    const updatedAcc: Account = {
+      id: srv._id || srv.id,
+      nickname: srv.nickname,
+      brokerName: srv.brokerName,
+      balance: Number(srv.balance) || 0,
+      lastVerifiedAt: srv.lastVerifiedAt || new Date().toISOString()
     };
-  }
 
-  // --- REMINDERS ---
-
-  public async getReminders(): Promise<Reminder[]> {
-    return [...this.state.reminders];
-  }
-
-  public async markReminderDone(id: string): Promise<Reminder> {
-    const index = this.state.reminders.findIndex((r) => r.id === id);
-    if (index === -1) {
-      throw new Error('Reminder not found');
+    const accIndex = this.state.accounts.findIndex((a) => a.id === accountId);
+    if (accIndex !== -1) {
+      this.state.accounts[accIndex] = updatedAcc;
+    } else {
+      this.state.accounts.push(updatedAcc);
     }
-    this.state.reminders[index].status = 'done';
     this.saveState(this.state);
-    return this.state.reminders[index];
-  }
 
-  public getReminderSettings(): ReminderSettings {
-    try {
-      const saved = localStorage.getItem(SETTINGS_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.warn('Failed to parse reminder settings', e);
-    }
     return {
-      emailReminder: true,
-      inAppReminder: true,
-      timeOfDay: '09:00 AM'
+      account: updatedAcc,
+      difference: Number(json.data.difference) || 0,
+      adjusted: Boolean(json.data.adjusted)
     };
-  }
-
-  public saveReminderSettings(settings: ReminderSettings): void {
-    try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-    } catch (e) {
-      console.warn('Failed to save reminder settings', e);
-    }
   }
 
   // --- DASHBOARD & SUMMARY HELPERS ---
@@ -1085,37 +803,6 @@ class IpoService {
     }
 
     return Array.from(timelineMap.values()).sort((a, b) => a.date.localeCompare(b.date));
-  }
-
-  public getRecentIpoNames(): string[] {
-    const names = Array.from(new Set(this.state.applications.map((a) => a.ipoName)));
-    // Add common upcoming/recent IPO names for great autocomplete
-    const popular = [
-      'Tata Capital IPO',
-      'Waaree Energies IPO',
-      'Swiggy IPO',
-      'NTPC Green Energy IPO',
-      'Hyundai Motor India IPO',
-      'Premier Energies IPO',
-      'Afcons Infrastructure IPO',
-      'ACME Solar Holdings IPO'
-    ];
-    return Array.from(new Set([...names, ...popular]));
-  }
-
-  public getLastAppliedParams(): { lots: number; amount: number } {
-    return this.state.lastParams || { lots: 1, amount: 15000 };
-  }
-
-  public resetDemoData(): void {
-    const defaultState: StoredState = {
-      accounts: INITIAL_ACCOUNTS,
-      applications: INITIAL_APPLICATIONS,
-      reminders: INITIAL_REMINDERS,
-      lastParams: { lots: 1, amount: 15000 }
-    };
-    this.state = defaultState;
-    this.saveState(defaultState);
   }
 
   // --- STOCK ACCOUNTS ---

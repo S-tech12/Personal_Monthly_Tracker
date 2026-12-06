@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Header } from '../../../components/common/Header';
 import { BottomNav } from '../../../components/common/BottomNav';
+import { Table } from '../../../components/common/Table';
 import { Loader } from '../../../components/common/Loader';
 import { MAIN_NAV_ITEMS } from '../../../constants/navigation';
 import { ROUTES } from '../../../constants/routes';
@@ -81,16 +82,6 @@ export const IPODailyReturnsHistoryPage: React.FC = () => {
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="ipo-page">
-        <Header title="Spendly" navItems={MAIN_NAV_ITEMS} />
-        <Loader text="Loading Daily Returns History..." />
-        <BottomNav navItems={MAIN_NAV_ITEMS} />
-      </div>
-    );
-  }
-
   const summary = historyData?.summary;
   const rows = historyData?.rows || [];
 
@@ -125,6 +116,11 @@ export const IPODailyReturnsHistoryPage: React.FC = () => {
         </div>
 
         <IpoTabsNav />
+
+        {isLoading ? (
+          <Loader text="Loading Daily Returns History..." />
+        ) : (
+          <>
 
         {/* Filter Buttons */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1.25rem' }}>
@@ -270,76 +266,98 @@ export const IPODailyReturnsHistoryPage: React.FC = () => {
               No entries yet
             </div>
           ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--color-outline-variant)', textAlign: 'left' }}>
-                    <th style={{ padding: '10px 8px' }}>Date</th>
-                    <th style={{ padding: '10px 8px', textAlign: 'right' }}>Invested</th>
-                    <th style={{ padding: '10px 8px', textAlign: 'right' }}>Total Return</th>
-                    <th style={{ padding: '10px 8px', textAlign: 'right' }}>Return %</th>
-                    <th style={{ padding: '10px 8px', textAlign: 'right' }}>1D Gain/Loss</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r, idx) => (
-                    <tr key={r.date} style={{ borderBottom: '1px solid var(--color-outline-variant)' }}>
-                      <td style={{ padding: '10px 8px', fontWeight: 600 }}>
-                        <span>{formatDisplayDate(r.date)}</span>
-                        {idx === 0 && (
-                          <span
-                            style={{
-                              marginLeft: '8px',
-                              padding: '2px 7px',
-                              borderRadius: '999px',
-                              fontSize: '10px',
-                              fontWeight: 700,
-                              background: 'color-mix(in srgb, var(--color-primary) 16%, transparent)',
-                              color: 'var(--color-primary)'
-                            }}
-                          >
-                            Latest
-                          </span>
-                        )}
-                      </td>
-                      <td style={{ padding: '10px 8px', textAlign: 'right' }}>{formatINR(r.totalInvested)}</td>
-                      <td
-                        style={{
-                          padding: '10px 8px',
-                          textAlign: 'right',
-                          fontWeight: 700,
-                          color: r.totalReturns >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
-                        }}
-                      >
-                        {formatINR(r.totalReturns, true)}
-                      </td>
-                      <td
-                        style={{
-                          padding: '10px 8px',
-                          textAlign: 'right',
-                          fontWeight: 700,
-                          color: r.returnPct >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
-                        }}
-                      >
-                        {formatPct(r.returnPct, true)}
-                      </td>
-                      <td
-                        style={{
-                          padding: '10px 8px',
-                          textAlign: 'right',
-                          fontWeight: 700,
-                          color: r.oneDayReturns >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
-                        }}
-                      >
-                        {formatINR(r.oneDayReturns, true)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table
+              data={rows}
+              keyExtractor={(r) => r.date}
+              mobileMode="cards"
+              columns={[
+                {
+                  key: 'date',
+                  header: 'Date',
+                  priority: 'primary',
+                  render: (r) => (
+                    <span style={{ fontWeight: 600 }}>
+                      <span>{formatDisplayDate(r.date)}</span>
+                      {rows[0]?.date === r.date && (
+                        <span
+                          style={{
+                            marginLeft: '8px',
+                            padding: '2px 7px',
+                            borderRadius: '999px',
+                            fontSize: '10px',
+                            fontWeight: 700,
+                            background: 'color-mix(in srgb, var(--color-primary) 16%, transparent)',
+                            color: 'var(--color-primary)'
+                          }}
+                        >
+                          Latest
+                        </span>
+                      )}
+                    </span>
+                  )
+                },
+                {
+                  key: 'totalReturns',
+                  header: 'Total Return',
+                  align: 'right',
+                  numeric: true,
+                  priority: 'primary',
+                  render: (r) => (
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        color: r.totalReturns >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                      }}
+                    >
+                      {formatINR(r.totalReturns, true)}
+                    </span>
+                  )
+                },
+                {
+                  key: 'totalInvested',
+                  header: 'Invested',
+                  align: 'right',
+                  numeric: true,
+                  render: (r) => formatINR(r.totalInvested)
+                },
+                {
+                  key: 'returnPct',
+                  header: 'Return %',
+                  align: 'right',
+                  numeric: true,
+                  render: (r) => (
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        color: r.returnPct >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                      }}
+                    >
+                      {formatPct(r.returnPct, true)}
+                    </span>
+                  )
+                },
+                {
+                  key: 'oneDayReturns',
+                  header: '1D Gain/Loss',
+                  align: 'right',
+                  numeric: true,
+                  render: (r) => (
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        color: r.oneDayReturns >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                      }}
+                    >
+                      {formatINR(r.oneDayReturns, true)}
+                    </span>
+                  )
+                }
+              ]}
+            />
           )}
         </section>
+          </>
+        )}
       </main>
 
       <BottomNav navItems={MAIN_NAV_ITEMS} />

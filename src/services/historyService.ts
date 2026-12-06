@@ -1,61 +1,63 @@
 import type { DailyHistoryGroup, HistoryViewMode } from '../types/history.types';
+import { API_URL } from './apiConfig';
 
-// Mock data based on the Stitch UI
-const mockDailyHistory: DailyHistoryGroup[] = [
-  {
-    dateHeader: 'Tuesday, Oct 24, 2023',
-    totalAmount: -158.50,
-    expenses: [
-      {
-        id: '1',
-        category: 'Dining',
-        icon: 'restaurant',
-        amount: -42.00,
-        time: '12:45 PM',
-        date: '2023-10-24'
-      },
-      {
-        id: '2',
-        category: 'Transport',
-        icon: 'directions_car',
-        amount: -18.50,
-        time: '09:15 AM',
-        date: '2023-10-24'
-      },
-      {
-        id: '3',
-        category: 'Shopping',
-        icon: 'shopping_bag',
-        amount: -98.00,
-        time: '08:30 AM',
-        date: '2023-10-24'
-      }
-    ]
-  },
-  {
-    dateHeader: 'Monday, Oct 23, 2023',
-    totalAmount: -12.00,
-    expenses: [
-      {
-        id: '4',
-        category: 'Groceries',
-        icon: 'coffee',
-        amount: -12.00,
-        time: '04:20 PM',
-        date: '2023-10-23'
-      }
-    ]
-  }
-];
+export const getExpenseHistory = async (
+  mode: HistoryViewMode,
+  _date: string
+): Promise<DailyHistoryGroup[]> => {
+  try {
+    const response = await fetch(`${API_URL}/expenses?limit=200`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    if (!response.ok) {
+      return [];
+    }
+    const json = await response.json();
+    const expenses: any[] = Array.isArray(json.data) ? json.data : [];
+    if (expenses.length === 0) {
+      return [];
+    }
 
-export const getExpenseHistory = async (mode: HistoryViewMode, date: string): Promise<DailyHistoryGroup[]> => {
-  // Simulate network delay
-  await new Promise(resolve => setTimeout(resolve, 800));
-  
-  if (mode === 'daily') {
-    return mockDailyHistory;
+    if (mode !== 'daily') {
+      return [];
+    }
+
+    const grouped = new Map<string, DailyHistoryGroup>();
+    for (const exp of expenses) {
+      const iso = (exp.date || exp.createdAt || '').slice(0, 10);
+      if (!iso) continue;
+      const dt = new Date(`${iso}T00:00:00Z`);
+      const dateHeader = dt.toLocaleDateString('en-IN', {
+        timeZone: 'UTC',
+        weekday: 'long',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      });
+      const existing = grouped.get(iso) || {
+        dateHeader,
+        totalAmount: 0,
+        expenses: []
+      };
+      const signedAmt = exp.type === 'Credit' ? Number(exp.amount) || 0 : -(Number(exp.amount) || 0);
+      existing.totalAmount += signedAmt;
+      existing.expenses.push({
+        id: exp._id || exp.id,
+        category: exp.category || 'Other',
+        icon: exp.type === 'Credit' ? 'south_west' : 'receipt_long',
+        amount: signedAmt,
+        time: new Date(exp.createdAt || exp.date).toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit'
+        }),
+        date: iso
+      });
+      grouped.set(iso, existing);
+    }
+
+    return Array.from(grouped.values());
+  } catch {
+    return [];
   }
-  
-  // Return empty for monthly to show empty state if needed, or we could mock monthly data
-  return [];
 };

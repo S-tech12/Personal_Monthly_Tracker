@@ -76,16 +76,6 @@ export const IPOAccountsPage: React.FC = () => {
   const totalBlocked = accounts.reduce((sum, a) => sum + a.blockedAmount, 0);
   const totalFree = totalFunds - totalBlocked;
 
-  if (isLoading) {
-    return (
-      <div className="ipo-page">
-        <Header title="Spendly" navItems={MAIN_NAV_ITEMS} />
-        <Loader text="Loading demat and bank accounts..." />
-        <BottomNav navItems={MAIN_NAV_ITEMS} />
-      </div>
-    );
-  }
-
   return (
     <div className="ipo-page">
       <Header title="Spendly" navItems={MAIN_NAV_ITEMS} />
@@ -116,6 +106,11 @@ export const IPOAccountsPage: React.FC = () => {
         </div>
 
         <IpoTabsNav />
+
+        {isLoading ? (
+          <Loader text="Loading demat and bank accounts..." />
+        ) : (
+          <>
 
         {/* Aggregate Mini Header */}
         <div
@@ -266,6 +261,8 @@ export const IPOAccountsPage: React.FC = () => {
               );
             })}
           </div>
+        )}
+          </>
         )}
       </main>
 

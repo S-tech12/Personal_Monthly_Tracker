@@ -10,7 +10,7 @@ export const ROUTES = {
   IPO_MONTHLY_REPORT: '/ipo/monthly-report',
   IPO_APPLICATIONS: '/ipo/applications',
   IPO_VERIFY: '/ipo/verify',
-  IPO_REMINDERS: '/ipo/reminders',
+  IPO_TOTAL_OVERVIEW: '/ipo/total-overview',
   BUDGET: '/budget',
   BUDGETS: '/budgets',
   NOTIFICATIONS: '/notifications',

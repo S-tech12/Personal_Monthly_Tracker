@@ -7,7 +7,9 @@
 @import './variables.css';
 
 /* ─── Reset ─── */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -16,17 +18,27 @@
 /* ─── Root & Body ─── */
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body {
   background-color: var(--color-bg);
   color: var(--color-on-surface);
   font-family: var(--font-family-body);
-  font-size: var(--font-size-base);
+  font-size: var(--text-base);
   line-height: 1.6;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   transition: background-color var(--transition-slow), color var(--transition-slow);
+}
+
+img, svg, canvas {
+  max-width: 100%;
+}
+
+td, th {
+  overflow-wrap: anywhere;
 }
 
 /* ─── Remove default #root constraints from Vite template ─── */
@@ -59,7 +71,12 @@ body {
 }
 
 /* ─── Typography ─── */
-h1, h2, h3, h4, h5, h6 {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
   font-family: var(--font-family-display);
   font-weight: 700;
   line-height: 1.2;
@@ -93,13 +110,16 @@ button {
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
   background: var(--color-outline-variant);
   border-radius: var(--radius-full);
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-outline);
 }
@@ -119,27 +139,55 @@ button {
 
 /* ─── Shimmer / Skeleton animation ─── */
 @keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
+  0% {
+    background-position: -200% 0;
+  }
+
+  100% {
+    background-position: 200% 0;
+  }
 }
 
 @keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes scaleIn {
-  from { opacity: 0; transform: scale(0.92); }
-  to { opacity: 1; transform: scale(1); }
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 12px var(--color-primary-glow); }
-  50% { box-shadow: 0 0 32px var(--color-primary-glow), 0 0 60px var(--color-primary-glow); }
+
+  0%,
+  100% {
+    box-shadow: 0 0 12px var(--color-primary-glow);
+  }
+
+  50% {
+    box-shadow: 0 0 32px var(--color-primary-glow), 0 0 60px var(--color-primary-glow);
+  }
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ─── Utility Classes ─── */
@@ -162,13 +210,16 @@ button {
   width: 1px;
   height: 1px;
   overflow: hidden;
-  clip: rect(0,0,0,0);
+  clip: rect(0, 0, 0, 0);
   white-space: nowrap;
 }
 
 /* Reduce motion */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -304,30 +355,144 @@ select option {
 }
 
 /* ─── Utility spacing ─── */
-.mb-6 { margin-bottom: 1.5rem; }
-.mb-8 { margin-bottom: 2rem; }
-.mt-2 { margin-top: 0.5rem; }
-.mt-4 { margin-top: 1rem; }
-.mr-2 { margin-right: 0.5rem; }
-.mt-1 { margin-top: 0.25rem; }
-.mt-6 { margin-top: 1.5rem; }
-.p-0 { padding: 0; }
-.m-0 { margin: 0; }
-.leading-none { line-height: 1; }
-.flex { display: flex; }
-.items-center { align-items: center; }
-.justify-end { justify-content: flex-end; }
-.flex-col { flex-direction: column; }
-.gap-1 { gap: 0.25rem; }
-.w-full { width: 100%; }
-.text-right { text-align: right; }
-.font-bold { font-weight: 700; }
-.text-error { color: var(--color-error); }
-.text-primary { color: var(--color-primary); }
-.text-on-surface-variant { color: var(--color-on-surface-variant); }
-.text-sm { font-size: var(--font-size-sm); }
-.text-label-md { font-size: var(--font-size-label-md); }
-.font-label-md { font-family: var(--font-family-display); }
-.flex.flex-col.items-end { align-items: flex-end; }
-.border-error { border-color: var(--color-error) !important; }
-.edit-icon { font-size: 18px !important; }
+.mb-6 {
+  margin-bottom: 1.5rem;
+}
+
+.mb-8 {
+  margin-bottom: 2rem;
+}
+
+.mt-2 {
+  margin-top: 0.5rem;
+}
+
+.mt-4 {
+  margin-top: 1rem;
+}
+
+.mr-2 {
+  margin-right: 0.5rem;
+}
+
+.mt-1 {
+  margin-top: 0.25rem;
+}
+
+.mt-6 {
+  margin-top: 1.5rem;
+}
+
+.p-0 {
+  padding: 0;
+}
+
+.m-0 {
+  margin: 0;
+}
+
+.leading-none {
+  line-height: 1;
+}
+
+.flex {
+  display: flex;
+}
+
+.items-center {
+  align-items: center;
+}
+
+.justify-end {
+  justify-content: flex-end;
+}
+
+.flex-col {
+  flex-direction: column;
+}
+
+.gap-1 {
+  gap: 0.25rem;
+}
+
+.w-full {
+  width: 100%;
+}
+
+.text-right {
+  text-align: right;
+}
+
+.font-bold {
+  font-weight: 700;
+}
+
+.text-error {
+  color: var(--color-error);
+}
+
+.text-primary {
+  color: var(--color-primary);
+}
+
+.text-on-surface-variant {
+  color: var(--color-on-surface-variant);
+}
+
+.text-sm {
+  font-size: var(--font-size-sm);
+}
+
+.text-label-md {
+  font-size: var(--font-size-label-md);
+}
+
+.font-label-md {
+  font-family: var(--font-family-display);
+}
+
+.flex.flex-col.items-end {
+  align-items: flex-end;
+}
+
+.border-error {
+  border-color: var(--color-error) !important;
+}
+
+.edit-icon {
+  font-size: 18px !important;
+}
+
+/* ─── Mobile Responsiveness (<= 640px, desktop untouched) ─── */
+@media (max-width: 640px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea,
+  .form-input,
+  .input-field {
+    font-size: max(16px, 1rem);
+    min-height: 44px;
+  }
+
+  .form-actions {
+    flex-wrap: wrap;
+    position: sticky;
+    bottom: 0;
+    background: var(--color-surface);
+    padding: var(--space-3) 0 max(var(--space-2), env(safe-area-inset-bottom));
+    margin-top: var(--space-4);
+    z-index: 2;
+  }
+
+  .btn-cancel,
+  .btn-submit {
+    min-height: 44px;
+    flex: 1 1 120px;
+    width: 100%;
+  }
+
+  .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

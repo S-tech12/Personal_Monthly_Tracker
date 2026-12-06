@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from '../../../components/common/Button';
+import { Table } from '../../../components/common/Table';
 import { ipoService } from '../services/ipoService';
 import type { FinalStatementData } from '../types/ipo.types';
 import toast from 'react-hot-toast';
@@ -43,15 +44,19 @@ export const FinalStatementSection: React.FC<FinalStatementSectionProps> = ({ re
   const [includeCash, setIncludeCash] = useState(true);
   const [data, setData] = useState<FinalStatementData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
 
   const loadStatement = async (dateVal = asOn, cashVal = includeCash) => {
     setIsLoading(true);
+    setError(null);
     try {
       const res = await ipoService.getFinalStatement({ asOn: dateVal, includeCash: cashVal });
       setData(res);
     } catch (err: any) {
-      toast.error(err.message || 'Failed to load Final Statement');
+      const msg = err.message || 'Failed to load Final Statement';
+      setError(msg);
+      toast.error(msg);
     } finally {
       setIsLoading(false);
     }
@@ -143,126 +148,137 @@ export const FinalStatementSection: React.FC<FinalStatementSectionProps> = ({ re
       </div>
 
       {isLoading && !data ? (
-        <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--color-on-surface-variant)' }}>
-          Loading final statement...
+        <Table data={[]} columns={[]} keyExtractor={() => ''} isLoading />
+      ) : error && !data ? (
+        <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--color-error)' }}>
+          <p style={{ marginBottom: '0.75rem' }}>{error}</p>
+          <Button type="button" variant="outline" onClick={() => loadStatement(asOn, includeCash)}>
+            Retry
+          </Button>
         </div>
       ) : !data || data.rows.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--color-on-surface-variant)' }}>
-          No accounts found.
+          No accounts yet
         </div>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--color-outline-variant)', textAlign: 'left' }}>
-                <th style={{ padding: '10px 8px' }}>Account name</th>
-                <th style={{ padding: '10px 8px', textAlign: 'right' }}>Amount in bank</th>
-                <th style={{ padding: '10px 8px', textAlign: 'right' }}>Invested in stock</th>
-                <th style={{ padding: '10px 8px', textAlign: 'right' }}>Profit / Loss</th>
-                <th style={{ padding: '10px 8px', textAlign: 'right' }}>Final amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((row) => (
-                <tr key={row.accountId} style={{ borderBottom: '1px solid var(--color-outline-variant)' }}>
-                  <td style={{ padding: '10px 8px', fontWeight: 700 }}>
-                    <span>{row.accountName}</span>
-                    {row.isCashAccount && (
-                      <span
-                        style={{
-                          marginLeft: '6px',
-                          fontSize: '10px',
-                          fontWeight: 700,
-                          padding: '2px 6px',
-                          borderRadius: '999px',
-                          background: 'var(--color-surface-container)',
-                          color: 'var(--color-on-surface-variant)'
-                        }}
-                      >
-                        Cash
-                      </span>
-                    )}
-                    {row.hasMissingCurrentPrice && (
-                      <span
-                        title="Some current prices are missing"
-                        style={{ marginLeft: '6px', cursor: 'help', color: 'var(--color-warning)' }}
-                        aria-label="Some current prices are missing"
-                      >
-                        ⚠️
-                      </span>
-                    )}
-                  </td>
-                  <td
-                    style={{ padding: '10px 8px', textAlign: 'right' }}
-                    title={getLakhTooltip(row.amountInBank)}
-                  >
-                    {formatINR(row.amountInBank)}
-                  </td>
-                  <td
-                    style={{ padding: '10px 8px', textAlign: 'right' }}
-                    title={getLakhTooltip(row.investedInStock)}
-                  >
-                    {formatINR(row.investedInStock)}
-                  </td>
-                  <td
-                    style={{
-                      padding: '10px 8px',
-                      textAlign: 'right',
-                      fontWeight: 700,
-                      color: row.profitLoss >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
-                    }}
-                    title={getLakhTooltip(row.profitLoss)}
-                  >
-                    {formatINR(row.profitLoss, true)}
-                  </td>
-                  <td
-                    style={{ padding: '10px 8px', textAlign: 'right', fontWeight: 800 }}
-                    title={getLakhTooltip(row.finalAmount)}
-                  >
-                    {formatINR(row.finalAmount)}
-                  </td>
-                </tr>
-              ))}
-              <tr
-                style={{
-                  background: 'var(--color-surface-container)',
-                  fontWeight: 800,
-                  borderTop: '2px solid var(--color-outline-variant)'
-                }}
-              >
-                <td style={{ padding: '12px 8px' }}>TOTAL</td>
-                <td
-                  style={{ padding: '12px 8px', textAlign: 'right' }}
-                  title={getLakhTooltip(data.totals.amountInBank)}
-                >
-                  {formatINR(data.totals.amountInBank)}
-                </td>
-                <td
-                  style={{ padding: '12px 8px', textAlign: 'right' }}
-                  title={getLakhTooltip(data.totals.investedInStock)}
-                >
-                  {formatINR(data.totals.investedInStock)}
-                </td>
-                <td
+        <Table
+          data={data.rows}
+          keyExtractor={(row) => row.accountId}
+          mobileMode="cards"
+          stickyFirstColumn
+          emptyMessage="No accounts found."
+          columns={[
+            {
+              key: 'accountName',
+              header: 'Account name',
+              priority: 'primary',
+              render: (row) => (
+                <span style={{ fontWeight: 700 }}>
+                  <span>{row.accountName}</span>
+                  {row.isCashAccount && (
+                    <span
+                      style={{
+                        marginLeft: '6px',
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        padding: '2px 6px',
+                        borderRadius: '999px',
+                        background: 'var(--color-surface-container)',
+                        color: 'var(--color-on-surface-variant)'
+                      }}
+                    >
+                      Cash
+                    </span>
+                  )}
+                  {row.hasMissingCurrentPrice && (
+                    <span
+                      title="Some current prices are missing"
+                      style={{ marginLeft: '6px', cursor: 'help', color: 'var(--color-warning)' }}
+                      aria-label="Some current prices are missing"
+                    >
+                      ⚠️
+                    </span>
+                  )}
+                </span>
+              )
+            },
+            {
+              key: 'amountInBank',
+              header: 'Amount in bank',
+              align: 'right',
+              numeric: true,
+              render: (row) => (
+                <span title={getLakhTooltip(row.amountInBank)}>{formatINR(row.amountInBank)}</span>
+              )
+            },
+            {
+              key: 'investedInStock',
+              header: 'Invested in stock',
+              align: 'right',
+              numeric: true,
+              render: (row) => (
+                <span title={getLakhTooltip(row.investedInStock)}>{formatINR(row.investedInStock)}</span>
+              )
+            },
+            {
+              key: 'profitLoss',
+              header: 'Profit / Loss',
+              align: 'right',
+              numeric: true,
+              render: (row) => (
+                <span
                   style={{
-                    padding: '12px 8px',
-                    textAlign: 'right',
-                    color: data.totals.profitLoss >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                    fontWeight: 700,
+                    color: row.profitLoss >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
                   }}
-                  title={getLakhTooltip(data.totals.profitLoss)}
+                  title={getLakhTooltip(row.profitLoss)}
                 >
-                  {formatINR(data.totals.profitLoss, true)}
-                </td>
-                <td
-                  style={{ padding: '12px 8px', textAlign: 'right', color: 'var(--color-primary)' }}
-                  title={getLakhTooltip(data.totals.finalAmount)}
-                >
-                  {formatINR(data.totals.finalAmount)}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                  {formatINR(row.profitLoss, true)}
+                </span>
+              )
+            },
+            {
+              key: 'finalAmount',
+              header: 'Final amount',
+              align: 'right',
+              numeric: true,
+              priority: 'primary',
+              render: (row) => (
+                <span style={{ fontWeight: 800 }} title={getLakhTooltip(row.finalAmount)}>
+                  {formatINR(row.finalAmount)}
+                </span>
+              )
+            }
+          ]}
+          footerRow={{
+            accountName: 'TOTAL',
+            amountInBank: (
+              <span title={getLakhTooltip(data.totals.amountInBank)}>
+                {formatINR(data.totals.amountInBank)}
+              </span>
+            ),
+            investedInStock: (
+              <span title={getLakhTooltip(data.totals.investedInStock)}>
+                {formatINR(data.totals.investedInStock)}
+              </span>
+            ),
+            profitLoss: (
+              <span
+                style={{
+                  color: data.totals.profitLoss >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                }}
+                title={getLakhTooltip(data.totals.profitLoss)}
+              >
+                {formatINR(data.totals.profitLoss, true)}
+              </span>
+            ),
+            finalAmount: (
+              <span style={{ color: 'var(--color-primary)' }} title={getLakhTooltip(data.totals.finalAmount)}>
+                {formatINR(data.totals.finalAmount)}
+              </span>
+            )
+          }}
+        />
       )}
     </section>
   );
