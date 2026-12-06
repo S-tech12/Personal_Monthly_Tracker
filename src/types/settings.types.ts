@@ -6,6 +6,7 @@ export interface SettingsData {
     reportEmails: boolean;
     unusualSpendingAlerts: boolean;
   };
+  requireFingerprintForSensitiveActions?: boolean;
 }
 
 export interface UpdateSettingsResponse {

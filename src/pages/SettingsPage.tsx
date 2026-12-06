@@ -13,6 +13,9 @@ import { MAIN_NAV_ITEMS } from '../constants/navigation';
 import { Loader } from '../components/common/Loader';
 import { Section } from '../components/layout/Section';
 import { BackToTop } from '../components/layout/BackToTop';
+import { webauthnService } from '../services/webauthnService';
+import type { RegisteredDevice } from '../services/webauthnService';
+import toast from 'react-hot-toast';
 import '../styles/pages/SettingsPage.css';
 
 export const SettingsPage: React.FC = () => {
@@ -34,6 +37,53 @@ export const SettingsPage: React.FC = () => {
   const [isCategoryModalOpen, setIsCategoryModalOpen] = React.useState(false);
   const [editingCategory, setEditingCategory] = React.useState<string>('');
   const [categoryLimit, setCategoryLimit] = React.useState('');
+
+  // Fingerprint / WebAuthn devices state
+  const webAuthnSupported = webauthnService.isSupported();
+  const [devices, setDevices] = React.useState<RegisteredDevice[]>([]);
+  const [isDevicesLoading, setIsDevicesLoading] = React.useState(false);
+  const [deviceName, setDeviceName] = React.useState(() => webauthnService.getDefaultDeviceName());
+  const [isRegisteringDevice, setIsRegisteringDevice] = React.useState(false);
+
+  const loadDevices = async () => {
+    setIsDevicesLoading(true);
+    try {
+      const list = await webauthnService.listDevices();
+      setDevices(list);
+    } catch {
+      // ignore if unavailable
+    } finally {
+      setIsDevicesLoading(false);
+    }
+  };
+
+  React.useEffect(() => {
+    loadDevices();
+  }, []);
+
+  const handleEnableFingerprint = async () => {
+    setIsRegisteringDevice(true);
+    try {
+      await webauthnService.registerDevice(deviceName.trim() || webauthnService.getDefaultDeviceName());
+      toast.success('Fingerprint enabled on this device!');
+      await loadDevices();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to enable fingerprint login');
+    } finally {
+      setIsRegisteringDevice(false);
+    }
+  };
+
+  const handleRemoveDevice = async (id: string, name: string) => {
+    if (!window.confirm(`Remove fingerprint access for "${name}"?`)) return;
+    try {
+      await webauthnService.removeDevice(id);
+      toast.success('Device removed');
+      await loadDevices();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to remove device');
+    }
+  };
 
   const openCategoryModal = (budget: any) => {
     setEditingCategory(budget.category);
@@ -212,6 +262,116 @@ export const SettingsPage: React.FC = () => {
               <div style={{ padding: '1rem', color: 'var(--color-on-surface-muted)' }}>
                 No category budgets configured yet.
               </div>
+            )}
+          </div>
+        </div>
+
+        {/* Fingerprint Login (WebAuthn / Passkeys) */}
+        <div className="settings-card-box mt-6">
+          <div className="settings-box-header">
+            <span className="material-symbols-outlined text-primary">fingerprint</span>
+            <h2 className="settings-box-title">Fingerprint Login</h2>
+          </div>
+
+          <div className="settings-box-content">
+            {!webAuthnSupported ? (
+              <p className="settings-toggle-desc">
+                Your current browser does not support WebAuthn / Fingerprint passkeys. Password login remains active.
+              </p>
+            ) : (
+              <>
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: '0.75rem',
+                    alignItems: 'flex-end',
+                    flexWrap: 'wrap',
+                    marginBottom: '1rem'
+                  }}
+                >
+                  <div style={{ flex: '1 1 220px' }}>
+                    <label className="form-field-label" htmlFor="fingerprint-device-name">
+                      Device Name
+                    </label>
+                    <input
+                      id="fingerprint-device-name"
+                      type="text"
+                      className="form-field-input"
+                      value={deviceName}
+                      onChange={(e) => setDeviceName(e.target.value)}
+                      placeholder="e.g. Chrome on Windows"
+                      maxLength={100}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    icon="fingerprint"
+                    onClick={handleEnableFingerprint}
+                    disabled={isRegisteringDevice}
+                  >
+                    {isRegisteringDevice ? 'Confirming...' : 'Enable on this device'}
+                  </Button>
+                </div>
+
+                <div className="settings-toggle-row" style={{ marginBottom: '1rem' }}>
+                  <div>
+                    <p className="settings-toggle-title">Ask for fingerprint before sensitive actions</p>
+                    <p className="settings-toggle-desc">
+                      Require fingerprint confirmation before withdrawing money, emailing reports, or deleting data.
+                    </p>
+                  </div>
+                  <Toggle
+                    checked={Boolean(settings.requireFingerprintForSensitiveActions)}
+                    onChange={() =>
+                      handleSettingChange(
+                        'requireFingerprintForSensitiveActions',
+                        !settings.requireFingerprintForSensitiveActions
+                      )
+                    }
+                    aria-label="Toggle fingerprint for sensitive actions"
+                  />
+                </div>
+
+                <div>
+                  <p className="settings-toggle-title" style={{ marginBottom: '0.5rem' }}>
+                    Registered Devices ({devices.length})
+                  </p>
+                  {isDevicesLoading ? (
+                    <p className="settings-toggle-desc">Loading devices...</p>
+                  ) : devices.length === 0 ? (
+                    <p className="settings-toggle-desc">No fingerprint devices registered yet.</p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                      {devices.map((dev) => (
+                        <div
+                          key={dev.id}
+                          className="settings-category-cap-row"
+                          style={{ padding: '0.75rem 1rem' }}
+                        >
+                          <div>
+                            <p className="settings-toggle-title">{dev.deviceName}</p>
+                            <p className="settings-toggle-desc">
+                              Added: {new Date(dev.createdAt).toLocaleDateString('en-IN')}
+                              {dev.lastUsedAt
+                                ? ` • Last used: ${new Date(dev.lastUsedAt).toLocaleDateString('en-IN')}`
+                                : ''}
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => handleRemoveDevice(dev.id, dev.deviceName)}
+                            style={{ padding: '6px 14px', minWidth: 'auto', height: '36px' }}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
             )}
           </div>
         </div>
