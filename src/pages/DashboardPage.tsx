@@ -34,6 +34,7 @@ import { expenseService } from '../services/expenseService';
 import { ipoService } from '../features/ipo-tracker/services/ipoService';
 import { getCurrencyIcon, formatAmountWithCurrency } from '../utils/formatCurrency';
 import { getCategoryColor } from '../constants/categoryColors';
+import { confirmSensitiveAction } from '../utils/sensitiveActionGuard';
 import toast from 'react-hot-toast';
 import '../styles/pages/DashboardPage.css';
 
@@ -114,6 +115,7 @@ export const DashboardPage: React.FC = () => {
 
   const handleDeleteReturn = async (retId: string) => {
     if (!window.confirm('Delete this return adjustment and restore both account balances?')) return;
+    if (!(await confirmSensitiveAction(user))) return;
     try {
       await expenseService.deleteWithdrawalReturn(retId);
       toast.success('Return adjustment deleted and balances restored');
@@ -136,6 +138,9 @@ export const DashboardPage: React.FC = () => {
     description: string;
     date: string;
   }) => {
+    if (!(await confirmSensitiveAction(user))) {
+      throw new Error('Fingerprint verification required');
+    }
     setIsWithdrawing(true);
     try {
       const res = await expenseService.withdrawMoney(payload);
@@ -160,6 +165,7 @@ export const DashboardPage: React.FC = () => {
   };
 
   const handleConfirmEmailReport = async (range: EmailReportRange) => {
+    if (!(await confirmSensitiveAction(user))) return;
     setIsSendingReport(true);
     try {
       await handleSendReport(
@@ -171,6 +177,7 @@ export const DashboardPage: React.FC = () => {
   };
 
   const handleSendCrDrReport = async (accountId: string, includeAdjustments = false) => {
+    if (!(await confirmSensitiveAction(user))) return;
     setIsSendingCrDr(true);
     const loadingToast = toast.loading('Generating & sending Cr/Dr report...');
     try {

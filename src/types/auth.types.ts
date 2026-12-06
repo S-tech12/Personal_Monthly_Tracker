@@ -10,6 +10,7 @@ export interface User {
   profilePictureUrl?: string;
   defaultCurrency: string;
   memberSince?: string;
+  requireFingerprintForSensitiveActions?: boolean;
   hasFamily?: boolean;
   isHeadOfFamily?: boolean;
 }

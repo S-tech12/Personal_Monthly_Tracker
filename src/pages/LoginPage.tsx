@@ -1,6 +1,9 @@
-import React, { useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { useLogin } from '../hooks/useLogin';
+import { useAuth } from '../hooks/useAuth';
+import { webauthnService } from '../services/webauthnService';
 import { ROUTES } from '../constants/routes';
 import { Input } from '../components/common/Input';
 import { Button } from '../components/common/Button';
@@ -9,6 +12,12 @@ import { ThemeToggle } from '../components/common/ThemeToggle';
 import '../styles/pages/LoginPage.css';
 
 export const LoginPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { login } = useAuth();
+  const [isFingerprintLoading, setIsFingerprintLoading] = useState(false);
+  const [fingerprintError, setFingerprintError] = useState<string | null>(null);
+  const webAuthnSupported = webauthnService.isSupported();
+  const hasPasskey = webauthnService.hasPasskeyHint();
   const emailInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
   const signInButtonRef = useRef<HTMLButtonElement>(null);
@@ -182,12 +191,47 @@ export const LoginPage: React.FC = () => {
                 <Button 
                   ref={signInButtonRef}
                   type="submit" 
-                  disabled={isLoggingIn} 
+                  disabled={isLoggingIn || isFingerprintLoading} 
                   icon="arrow_forward"
                   style={{ minHeight: '48px', width: '100%' }}
                 >
                   {isLoggingIn ? 'Signing In...' : 'Sign In'}
                 </Button>
+
+                {webAuthnSupported && (hasPasskey || email.trim().length > 0) && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      icon="fingerprint"
+                      disabled={isLoggingIn || isFingerprintLoading}
+                      onClick={async () => {
+                        setFingerprintError(null);
+                        setIsFingerprintLoading(true);
+                        try {
+                          const user = await webauthnService.authenticateWithFingerprint(email);
+                          login(user);
+                          toast.success('Welcome back!');
+                          navigate(ROUTES.DASHBOARD);
+                        } catch (err: any) {
+                          const msg = err?.message || 'Fingerprint login failed.';
+                          setFingerprintError(msg);
+                          toast.error(msg);
+                        } finally {
+                          setIsFingerprintLoading(false);
+                        }
+                      }}
+                      style={{ minHeight: '48px', width: '100%' }}
+                    >
+                      {isFingerprintLoading ? 'Verifying Fingerprint...' : 'Login with fingerprint'}
+                    </Button>
+                    {fingerprintError && (
+                      <p style={{ color: 'var(--color-error)', fontSize: '0.78rem', margin: 0, textAlign: 'center' }}>
+                        {fingerprintError}
+                      </p>
+                    )}
+                  </>
+                )}
               </form>
             </div>
 
