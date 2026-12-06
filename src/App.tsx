@@ -20,7 +20,7 @@ import { IPODailyReturnsHistoryPage } from './features/ipo-tracker/pages/IPODail
 import { IPOMonthlyReportPage } from './features/ipo-tracker/pages/IPOMonthlyReportPage';
 import { IPOApplicationsPage } from './features/ipo-tracker/pages/IPOApplicationsPage';
 import { IPOVerifyPage } from './features/ipo-tracker/pages/IPOVerifyPage';
-import { IPORemindersPage } from './features/ipo-tracker/pages/IPORemindersPage';
+import { IPOTotalOverviewPage } from './features/ipo-tracker/pages/IPOTotalOverviewPage';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { FloatingVoiceButton } from './components/layout/FloatingVoiceButton';
 import { PageTransition } from './components/layout/PageTransition';
@@ -115,13 +115,14 @@ const AnimatedRoutes = () => {
           }
         />
         <Route
-          path={ROUTES.IPO_REMINDERS}
+          path={ROUTES.IPO_TOTAL_OVERVIEW}
           element={
             <ProtectedRoute>
-              <PageTransition><IPORemindersPage /></PageTransition>
+              <PageTransition><IPOTotalOverviewPage /></PageTransition>
             </ProtectedRoute>
           }
         />
+        <Route path="/ipo/reminders" element={<Navigate to={ROUTES.IPO} replace />} />
         <Route
           path={ROUTES.BUDGETS}
           element={

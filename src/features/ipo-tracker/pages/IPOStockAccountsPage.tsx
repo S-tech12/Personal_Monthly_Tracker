@@ -4,6 +4,7 @@ import { Header } from '../../../components/common/Header';
 import { BottomNav } from '../../../components/common/BottomNav';
 import { Button } from '../../../components/common/Button';
 import { Modal } from '../../../components/common/Modal';
+import { Table } from '../../../components/common/Table';
 import { Loader } from '../../../components/common/Loader';
 import { MAIN_NAV_ITEMS } from '../../../constants/navigation';
 import { ROUTES } from '../../../constants/routes';
@@ -654,78 +655,122 @@ export const IPOStockAccountsPage: React.FC = () => {
                     No stock entries recorded for {selectedAccount.nickname} yet. Click <strong>Add Stock</strong> to add one.
                   </div>
                 ) : (
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
-                      <thead>
-                        <tr style={{ borderBottom: '1px solid var(--color-outline-variant)', textAlign: 'left' }}>
-                          <th style={{ padding: '10px 8px' }}>Date</th>
-                          <th style={{ padding: '10px 8px' }}>Stock</th>
-                          <th style={{ padding: '10px 8px' }}>Qty</th>
-                          <th style={{ padding: '10px 8px' }}>Buy Price</th>
-                          <th style={{ padding: '10px 8px' }}>Current / Sell</th>
-                          <th style={{ padding: '10px 8px' }}>Invested</th>
-                          <th style={{ padding: '10px 8px' }}>Returns</th>
-                          <th style={{ padding: '10px 8px' }}>Net P&amp;L</th>
-                          <th style={{ padding: '10px 8px' }}>Status</th>
-                          <th style={{ padding: '10px 8px', textAlign: 'right' }}>Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {selectedAccount.holdings.map((h) => {
+                  <Table
+                    data={selectedAccount.holdings}
+                    keyExtractor={(h) => h.id}
+                    mobileMode="priority"
+                    stickyFirstColumn
+                    columns={[
+                      {
+                        key: 'stockName',
+                        header: 'Stock',
+                        priority: 'primary',
+                        render: (h) => <span style={{ fontWeight: 600 }}>{h.stockName}</span>
+                      },
+                      {
+                        key: 'netPnl',
+                        header: 'Net P&L',
+                        align: 'right',
+                        numeric: true,
+                        priority: 'primary',
+                        render: (h) => {
                           const pnl = h.currentValue - h.investedAmount;
                           return (
-                            <tr key={h.id} style={{ borderBottom: '1px solid var(--color-outline-variant)' }}>
-                              <td style={{ padding: '10px 8px', whiteSpace: 'nowrap', color: 'var(--color-on-surface-variant)' }}>
-                                {(h.purchaseDate || h.createdAt)
-                                  ? new Date(h.purchaseDate || h.createdAt!).toLocaleDateString('en-IN', {
-                                      day: '2-digit',
-                                      month: 'short',
-                                      year: 'numeric'
-                                    })
-                                  : '-'}
-                              </td>
-                              <td style={{ padding: '10px 8px', fontWeight: 600 }}>{h.stockName}</td>
-                              <td style={{ padding: '10px 8px' }}>{h.quantity}</td>
-                              <td style={{ padding: '10px 8px' }}>{formatRupees(h.buyPrice)}</td>
-                              <td style={{ padding: '10px 8px' }}>{formatRupees(h.currentPrice)}</td>
-                              <td style={{ padding: '10px 8px' }}>{formatRupees(h.investedAmount)}</td>
-                              <td style={{ padding: '10px 8px' }}>{formatRupees(h.currentValue)}</td>
-                              <td
-                                style={{
-                                  padding: '10px 8px',
-                                  fontWeight: 700,
-                                  color: pnl >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
-                                }}
-                              >
-                                {pnl >= 0 ? '+' : ''}
-                                {formatRupees(pnl)}
-                              </td>
-                              <td style={{ padding: '10px 8px', textTransform: 'capitalize' }}>{h.status}</td>
-                              <td style={{ padding: '10px 8px', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                <button
-                                  type="button"
-                                  className="header-logout-btn"
-                                  onClick={() => openEditHolding(h)}
-                                  title="Edit stock"
-                                  style={{ marginRight: '4px' }}
-                                >
-                                  <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>edit</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="header-logout-btn"
-                                  onClick={() => handleDeleteHolding(h)}
-                                  title="Delete stock"
-                                >
-                                  <span className="material-symbols-outlined" style={{ fontSize: '18px', color: 'var(--color-error)' }}>delete</span>
-                                </button>
-                              </td>
-                            </tr>
+                            <span
+                              style={{
+                                fontWeight: 700,
+                                color: pnl >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                              }}
+                            >
+                              {pnl >= 0 ? '+' : ''}
+                              {formatRupees(pnl)}
+                            </span>
                           );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                        }
+                      },
+                      {
+                        key: 'investedAmount',
+                        header: 'Invested',
+                        align: 'right',
+                        numeric: true,
+                        priority: 'high',
+                        render: (h) => formatRupees(h.investedAmount)
+                      },
+                      {
+                        key: 'currentValue',
+                        header: 'Returns',
+                        align: 'right',
+                        numeric: true,
+                        priority: 'high',
+                        render: (h) => formatRupees(h.currentValue)
+                      },
+                      {
+                        key: 'date',
+                        header: 'Date',
+                        render: (h) =>
+                          h.purchaseDate || h.createdAt
+                            ? new Date(h.purchaseDate || h.createdAt!).toLocaleDateString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric'
+                              })
+                            : '-'
+                      },
+                      {
+                        key: 'quantity',
+                        header: 'Qty',
+                        align: 'right',
+                        numeric: true
+                      },
+                      {
+                        key: 'buyPrice',
+                        header: 'Buy Price',
+                        align: 'right',
+                        numeric: true,
+                        render: (h) => formatRupees(h.buyPrice)
+                      },
+                      {
+                        key: 'currentPrice',
+                        header: 'Current / Sell',
+                        align: 'right',
+                        numeric: true,
+                        render: (h) => formatRupees(h.currentPrice)
+                      },
+                      {
+                        key: 'status',
+                        header: 'Status',
+                        render: (h) => <span style={{ textTransform: 'capitalize' }}>{h.status}</span>
+                      },
+                      {
+                        key: 'actions',
+                        header: 'Actions',
+                        isActions: true,
+                        align: 'right',
+                        render: (h) => (
+                          <div style={{ whiteSpace: 'nowrap' }}>
+                            <button
+                              type="button"
+                              className="header-logout-btn"
+                              onClick={() => openEditHolding(h)}
+                              title="Edit stock"
+                              style={{ marginRight: '4px', display: 'inline-flex' }}
+                            >
+                              <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="header-logout-btn"
+                              onClick={() => handleDeleteHolding(h)}
+                              title="Delete stock"
+                              style={{ display: 'inline-flex' }}
+                            >
+                              <span className="material-symbols-outlined" style={{ fontSize: '18px', color: 'var(--color-error)' }}>delete</span>
+                            </button>
+                          </div>
+                        )
+                      }
+                    ]}
+                  />
                 )}
               </section>
             ) : (

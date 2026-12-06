@@ -1,10 +1,10 @@
 .floating-voice-wrapper {
   position: fixed;
-  bottom: 24px;
-  right: 24px;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  right: calc(16px + env(safe-area-inset-right));
   width: 64px;
   height: 64px;
-  z-index: 999;
+  z-index: 40;
   cursor: pointer;
   display: flex;
   align-items: center;

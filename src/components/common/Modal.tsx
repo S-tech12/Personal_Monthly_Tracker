@@ -1,41 +1,149 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef, useCallback } from 'react';
 import '../../styles/components/Modal.css';
+
+export type ModalSize = 'default' | 'wide' | 'sm' | 'md' | 'lg';
 
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
   children: React.ReactNode;
-  size?: 'default' | 'wide';
+  footer?: React.ReactNode;
+  size?: ModalSize;
+  hasUnsavedChanges?: boolean;
 }
 
-export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children, size = 'default' }) => {
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export const Modal: React.FC<ModalProps> = ({
+  isOpen,
+  onClose,
+  title,
+  children,
+  footer,
+  size = 'default',
+  hasUnsavedChanges = false
+}) => {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  const requestClose = useCallback(() => {
+    if (hasUnsavedChanges) {
+      if (!window.confirm('You have unsaved changes. Are you sure you want to close?')) {
+        return;
+      }
+    }
+    onClose();
+  }, [hasUnsavedChanges, onClose]);
+
+  const requestCloseRef = useRef<() => void>(() => {});
+  requestCloseRef.current = requestClose;
+
   useEffect(() => {
+    if (!isOpen) return;
+
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const focusTimer = window.setTimeout(() => {
+      const container = dialogRef.current;
+      if (!container) return;
+      const bodyEl = container.querySelector<HTMLElement>('.modal-body');
+      const firstInput = bodyEl?.querySelector<HTMLElement>(
+        'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])'
+      );
+      if (firstInput) {
+        firstInput.focus();
+      } else {
+        container.focus();
+      }
+    }, 20);
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isOpen && (e.key === 'Escape' || (e.altKey && e.key.toLowerCase() === 'x'))) {
+      if (e.key === 'Escape' || (e.altKey && e.key.toLowerCase() === 'x')) {
         e.preventDefault();
-        onClose();
+        requestCloseRef.current();
+        return;
+      }
+
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        ).filter((el) => el.offsetParent !== null);
+
+        if (focusables.length === 0) return;
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+
+        if (e.shiftKey) {
+          if (document.activeElement === first || !dialogRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (document.activeElement === last || !dialogRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
       }
     };
+
     document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = prevOverflow;
+      previousFocusRef.current?.focus?.();
+      window.dispatchEvent(new CustomEvent('voicespend:modal-closed'));
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
+  const sizeClass =
+    size === 'wide'
+      ? 'wide'
+      : size === 'sm'
+        ? 'size-sm'
+        : size === 'md'
+          ? 'size-md'
+          : size === 'lg'
+            ? 'size-lg'
+            : '';
+
   return (
     <div className="modal-overlay">
-      <div className="modal-backdrop" onClick={onClose} />
-      <div className={`modal-content ${size === 'wide' ? 'wide' : ''} ${isOpen ? 'open' : ''}`}>
-        <div className="modal-body">
-          <div className="modal-header">
-            <h2 className="modal-title">{title}</h2>
-            <button className="modal-close-btn" onClick={onClose} aria-label="Close">
-              <span className="material-symbols-outlined">close</span>
-            </button>
-          </div>
-          {children}
+      <div className="modal-backdrop" onClick={requestClose} />
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className={`modal-content ${sizeClass} open`}
+      >
+        <div className="modal-header">
+          <h2 id={titleId} className="modal-title">
+            {title}
+          </h2>
+          <button
+            type="button"
+            className="modal-close-btn"
+            onClick={requestClose}
+            aria-label="Close"
+          >
+            <span className="material-symbols-outlined">close</span>
+          </button>
         </div>
+
+        <div className="modal-body">{children}</div>
+
+        {footer && <div className="modal-footer">{footer}</div>}
       </div>
     </div>
   );

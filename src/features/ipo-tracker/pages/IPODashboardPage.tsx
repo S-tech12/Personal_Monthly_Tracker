@@ -1,12 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Header } from '../../../components/common/Header';
 import { BottomNav } from '../../../components/common/BottomNav';
+import { Button } from '../../../components/common/Button';
+import { Table } from '../../../components/common/Table';
+import { RowActionsMenu } from '../../../components/common/RowActionsMenu';
 import { EmailReportModal } from '../../../components/common/EmailReportModal';
 import type { EmailReportRange } from '../../../components/common/EmailReportModal';
 import { Loader } from '../../../components/common/Loader';
 import { MAIN_NAV_ITEMS } from '../../../constants/navigation';
+import { ROUTES } from '../../../constants/routes';
 import { IpoTabsNav } from '../components/IpoTabsNav';
-import { QuickApplyModal } from '../components/QuickApplyModal';
 import { QuickResultModal } from '../components/QuickResultModal';
 import { AccountModal } from '../components/AccountModal';
 import { AccountDetailModal } from '../components/AccountDetailModal';
@@ -15,7 +19,7 @@ import { MetricDetailModal } from '../components/MetricDetailModal';
 import type { MetricType } from '../components/MetricDetailModal';
 import { AddUpcomingIpoModal } from '../components/AddUpcomingIpoModal';
 import { AddApplicationModal } from '../components/AddApplicationModal';
-import { FinalStatementSection } from '../components/FinalStatementSection';
+import { DailyReturnsPanel } from '../components/DailyReturnsPanel';
 import { ipoService } from '../services/ipoService';
 import type {
   AccountWithDerived,
@@ -28,10 +32,24 @@ import { formatRupees, formatShortDate, getRelativeDateLabel } from '../utils/fo
 import toast from 'react-hot-toast';
 import '../../../styles/features/ipo-tracker.css';
 
+type DashboardTab = 'overview' | 'upcoming' | 'my-ipos' | 'daily-returns' | 'reports';
+
+const VALID_TABS: DashboardTab[] = ['overview', 'upcoming', 'my-ipos', 'daily-returns', 'reports'];
+
 export const IPODashboardPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab') as DashboardTab | null;
+  const activeTab: DashboardTab = rawTab && VALID_TABS.includes(rawTab) ? rawTab : 'overview';
+
+  const setActiveTab = (tab: DashboardTab) => {
+    setSearchParams({ tab }, { replace: false });
+  };
+
   const [stats, setStats] = useState<IpoSummaryStats | null>(null);
   const [accounts, setAccounts] = useState<AccountWithDerived[]>([]);
-  const [needsActionApps, setNeedsActionApps] = useState<(IpoApplication & { accountNickname: string; brokerName: string })[]>([]);
+  const [needsActionApps, setNeedsActionApps] = useState<
+    (IpoApplication & { accountNickname: string; brokerName: string })[]
+  >([]);
   const [upcomingDates, setUpcomingDates] = useState<
     {
       date: string;
@@ -45,6 +63,56 @@ export const IPODashboardPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isSendingStockReport, setIsSendingStockReport] = useState(false);
   const [isStockReportModalOpen, setIsStockReportModalOpen] = useState(false);
+
+  // Top-right Actions menu
+  const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(false);
+  const actionsMenuRef = useRef<HTMLDivElement>(null);
+  const segTabsRef = useRef<HTMLDivElement>(null);
+  const segTabClickedRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const el = segTabsRef.current;
+    if (!el) return;
+    const saved = sessionStorage.getItem('voicespend_ipo_seg_scroll_left');
+    if (saved !== null && !segTabClickedRef.current) {
+      const parsed = Number(saved);
+      if (Number.isFinite(parsed)) el.scrollLeft = parsed;
+    }
+    const activeBtn = el.querySelector('.ipo-seg-tab.active') as HTMLElement | null;
+    if (activeBtn) {
+      activeBtn.scrollIntoView({
+        inline: 'center',
+        block: 'nearest',
+        behavior: segTabClickedRef.current ? 'smooth' : 'auto'
+      });
+      sessionStorage.setItem('voicespend_ipo_seg_scroll_left', String(el.scrollLeft));
+    }
+    segTabClickedRef.current = false;
+  }, [activeTab, isLoading]);
+
+  // Collapsible accordions state (kept while page stays open)
+  const [accordions, setAccordions] = useState<Record<string, boolean>>({
+    overviewActionDates: true,
+    overviewAccounts: false,
+    upcomingEvents: true,
+    myIposNeedsAction: true,
+    reportsFinalStatement: true,
+    reportsOther: false
+  });
+
+  const toggleAccordion = (key: string) => {
+    setAccordions((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  useEffect(() => {
+    const handleDocClick = (e: MouseEvent) => {
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target as Node)) {
+        setIsActionsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleDocClick);
+    return () => document.removeEventListener('mousedown', handleDocClick);
+  }, []);
 
   const handleEmailStockReport = async (range: EmailReportRange) => {
     setIsSendingStockReport(true);
@@ -65,7 +133,6 @@ export const IPODashboardPage: React.FC = () => {
   const [applications, setApplications] = useState<IpoApplication[]>([]);
   const [upcomingIpos, setUpcomingIpos] = useState<UpcomingIpo[]>([]);
   const [selectedMetricForModal, setSelectedMetricForModal] = useState<MetricType | null>(null);
-  const [isQuickApplyOpen, setIsQuickApplyOpen] = useState(false);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isQuickResultOpen, setIsQuickResultOpen] = useState(false);
   const [isAddUpcomingIpoOpen, setIsAddUpcomingIpoOpen] = useState(false);
@@ -99,20 +166,19 @@ export const IPODashboardPage: React.FC = () => {
     }
   };
 
-  const handleDeleteUpcomingIpo = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const handleDeleteUpcomingIpo = async (id: string) => {
     try {
       await ipoService.deleteUpcomingIpo(id);
       toast.success('Upcoming IPO removed');
       loadData();
-    } catch (err: any) {
+    } catch {
       toast.error('Failed to remove upcoming IPO');
     }
   };
-
-  useEffect(() => {
-    loadData();
-  }, []);
 
   const handleOpenResultForApp = async (app: IpoApplication) => {
     const groups = await ipoService.getGroupedApplications();
@@ -123,665 +189,822 @@ export const IPODashboardPage: React.FC = () => {
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="ipo-page">
-        <Header title="Spendly" navItems={MAIN_NAV_ITEMS} />
-        <Loader text="Loading IPO portfolios and balances..." />
-        <BottomNav navItems={MAIN_NAV_ITEMS} />
-      </div>
-    );
-  }
+  const handleOpenBulkResults = async () => {
+    if (needsActionApps.length > 0) {
+      await handleOpenResultForApp(needsActionApps[0]);
+      return;
+    }
+    const groups = await ipoService.getGroupedApplications();
+    if (groups.length > 0) {
+      setSelectedGroupForResult(groups[0]);
+      setIsQuickResultOpen(true);
+    } else {
+      toast.error('No IPO applications available to update.');
+    }
+  };
+
+  const appliedApps = applications.filter((a) => a.status === 'applied');
 
   return (
     <div className="ipo-page">
       <Header title="Spendly" navItems={MAIN_NAV_ITEMS} />
 
-      <main className="ipo-container">
-        {/* Section Title & Subtitle */}
+      <main className="ipo-container ipo-clean-container">
+        {/* Top Header + Consolidated Actions Menu */}
         <div className="ipo-header-row">
           <div className="ipo-title-wrap">
             <div className="ipo-icon-pill">
-              <span className="material-symbols-outlined" style={{ fontSize: '26px' }}>
+              <span className="material-symbols-outlined" style={{ fontSize: '24px' }}>
                 candlestick_chart
               </span>
             </div>
             <div>
               <h1 className="ipo-page-title">IPO & Account Tracker</h1>
               <p className="ipo-page-subtitle">
-                Track allocations, funds blocked, and results across multiple demat accounts
+                Track allocations, funds blocked, daily returns, and statements
               </p>
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div className="ipo-top-actions" ref={actionsMenuRef}>
             <button
               type="button"
-              className="filter-chip"
-              onClick={() => {
-                ipoService.resetDemoData();
-                loadData();
-              }}
-              title="Reset mock data to initial demo state"
+              className="ipo-btn-secondary"
+              onClick={() => setIsActionsMenuOpen((prev) => !prev)}
+              aria-expanded={isActionsMenuOpen}
+              aria-haspopup="menu"
             >
-              <span className="material-symbols-outlined" style={{ fontSize: '14px', verticalAlign: 'middle', marginRight: '4px' }}>
-                restart_alt
+              <span>Actions</span>
+              <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>
+                expand_more
               </span>
-              Reset Mock Data
             </button>
-            <button
-              type="button"
-              className="filter-chip"
-              onClick={() => setIsStockReportModalOpen(true)}
-              disabled={isSendingStockReport}
-              title="Generate and email PDF Stock Report for all accounts"
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: '14px', verticalAlign: 'middle', marginRight: '4px' }}>
-                mail
-              </span>
-              {isSendingStockReport ? 'Sending...' : 'Email Stock Report'}
-            </button>
-          </div>
-        </div>
 
-        {/* Section Navigation Tabs */}
-        <IpoTabsNav needsActionCount={needsActionApps.length} />
-
-        {/* 1. Top Summary Cards: 6 Big Metric Blocks fitting the entire screen just like Financial Pulse */}
-        <div className="ipo-summary-grid">
-          {/* Card 1: Total Balance */}
-          <div
-            className="ipo-summary-card clickable"
-            onClick={() => setSelectedMetricForModal('total_balance')}
-            role="button"
-            tabIndex={0}
-            title="Click to view total balance breakdown by account"
-          >
-            <div className="ipo-summary-header">
-              <div className="ipo-summary-title-group">
-                <span className="material-symbols-outlined ipo-summary-icon-inline total">
-                  account_balance
-                </span>
-                <span className="ipo-summary-label">Total Balance (All Accounts)</span>
-              </div>
-              <span className="ipo-summary-badge">{stats?.totalAccounts || 5} Accounts</span>
-            </div>
-            <div className="ipo-summary-value">
-              {formatRupees(stats?.totalBalance || 0)}
-            </div>
-            <div className="ipo-summary-bottom-row">
-              <div className="ipo-summary-sub">
-                Total capital across all registered demat & bank ledgers
-              </div>
-              <span className="ipo-summary-view-hint">
-                View Details
-                <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>
-                  arrow_forward
-                </span>
-              </span>
-            </div>
-          </div>
-
-          {/* Card 2: Blocked in IPOs */}
-          <div
-            className="ipo-summary-card highlight clickable"
-            onClick={() => setSelectedMetricForModal('blocked_ipo')}
-            role="button"
-            tabIndex={0}
-            title="Click to view blocked funds per IPO & account"
-          >
-            <div className="ipo-summary-header">
-              <div className="ipo-summary-title-group">
-                <span className="material-symbols-outlined ipo-summary-icon-inline blocked">
-                  lock
-                </span>
-                <span className="ipo-summary-label">Blocked in IPOs</span>
-              </div>
-              <span className="ipo-summary-badge" style={{ color: 'var(--color-warning)' }}>
-                {stats?.activeApplicationsCount || 0} Active
-              </span>
-            </div>
-            <div className="ipo-summary-value" style={{ color: 'var(--color-warning)' }}>
-              ({formatRupees(stats?.totalBlocked || 0)})
-            </div>
-            <div className="ipo-summary-bottom-row">
-              <div className="ipo-summary-sub">
-                Funds locked in ASBA / UPI mandates awaiting allotment
-              </div>
-              <span className="ipo-summary-view-hint" style={{ color: 'var(--color-warning)' }}>
-                View Details
-                <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>
-                  arrow_forward
-                </span>
-              </span>
-            </div>
-          </div>
-
-          {/* Card 3: Free / Available Balance */}
-          <div
-            className="ipo-summary-card clickable"
-            onClick={() => setSelectedMetricForModal('free_balance')}
-            role="button"
-            tabIndex={0}
-            title="Click to view free & liquid balances per account"
-          >
-            <div className="ipo-summary-header">
-              <div className="ipo-summary-title-group">
-                <span className="material-symbols-outlined ipo-summary-icon-inline free">
-                  check_circle
-                </span>
-                <span className="ipo-summary-label">Free / Available Balance</span>
-              </div>
-              <span className="ipo-summary-badge" style={{ color: 'var(--color-secondary)' }}>
-                Liquid
-              </span>
-            </div>
-            <div className="ipo-summary-value" style={{ color: 'var(--color-secondary)' }}>
-              {formatRupees(stats?.totalFree || 0)}
-            </div>
-            <div className="ipo-summary-bottom-row">
-              <div className="ipo-summary-sub">
-                Liquid capital available for upcoming IPO applications
-              </div>
-              <span className="ipo-summary-view-hint" style={{ color: 'var(--color-secondary)' }}>
-                View Details
-                <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>
-                  arrow_forward
-                </span>
-              </span>
-            </div>
-          </div>
-
-          {/* Card 4: Active IPO Applications */}
-          <div
-            className="ipo-summary-card clickable"
-            onClick={() => setSelectedMetricForModal('active_applications')}
-            role="button"
-            tabIndex={0}
-            title="Click to view all active bids"
-          >
-            <div className="ipo-summary-header">
-              <div className="ipo-summary-title-group">
-                <span className="material-symbols-outlined ipo-summary-icon-inline bids">
-                  trending_up
-                </span>
-                <span className="ipo-summary-label">Active IPO Applications</span>
-              </div>
-              <span className="ipo-summary-badge">Bids Placed</span>
-            </div>
-            <div className="ipo-summary-value">
-              {stats?.activeApplicationsCount || 0}
-            </div>
-            <div className="ipo-summary-bottom-row">
-              <div className="ipo-summary-sub">
-                Bids active across Zerodha, Groww, Angel One & HDFC Sky
-              </div>
-              <span className="ipo-summary-view-hint">
-                View Details
-                <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>
-                  arrow_forward
-                </span>
-              </span>
-            </div>
-          </div>
-
-          {/* Card 5: Needs Action */}
-          <div
-            className="ipo-summary-card clickable"
-            onClick={() => setSelectedMetricForModal('needs_action')}
-            role="button"
-            tabIndex={0}
-            title="Click to view and update actions due today"
-          >
-            <div className="ipo-summary-header">
-              <div className="ipo-summary-title-group">
-                <span className="material-symbols-outlined ipo-summary-icon-inline action">
-                  notification_important
-                </span>
-                <span className="ipo-summary-label">Needs Action Today</span>
-              </div>
-              {needsActionApps.length > 0 && (
-                <span className="ipo-summary-badge" style={{ background: '#FEE2E2', color: '#DC2626' }}>
-                  Action Due
-                </span>
-              )}
-            </div>
-            <div
-              className="ipo-summary-value"
-              style={{ color: needsActionApps.length > 0 ? '#EF4444' : 'var(--color-on-surface)' }}
-            >
-              {needsActionApps.length}
-            </div>
-            <div className="ipo-summary-bottom-row">
-              <div className="ipo-summary-sub">
-                {needsActionApps.length > 0
-                  ? 'Allotment basis or refund unblock requires your update'
-                  : 'All allotments and refunds are up-to-date'}
-              </div>
-              <span className="ipo-summary-view-hint" style={{ color: needsActionApps.length > 0 ? '#DC2626' : 'var(--color-primary)' }}>
-                View Details
-                <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>
-                  arrow_forward
-                </span>
-              </span>
-            </div>
-          </div>
-
-          {/* Card 6: Accounts Reconciled */}
-          <div
-            className="ipo-summary-card clickable"
-            onClick={() => setSelectedMetricForModal('accounts_audited')}
-            role="button"
-            tabIndex={0}
-            title="Click to view daily audit reconciliation status"
-          >
-            <div className="ipo-summary-header">
-              <div className="ipo-summary-title-group">
-                <span className="material-symbols-outlined ipo-summary-icon-inline audit">
-                  verified
-                </span>
-                <span className="ipo-summary-label">Accounts Reconciled</span>
-              </div>
-              <span className="ipo-summary-badge">Audit Progress</span>
-            </div>
-            <div className="ipo-summary-value" style={{ color: 'var(--color-primary)' }}>
-              {stats?.verifiedTodayCount || 0} / {stats?.totalAccounts || 5}
-            </div>
-            <div className="ipo-summary-bottom-row">
-              <div className="ipo-summary-sub">
-                Accounts verified with bank/broker ledger in last 24h
-              </div>
-              <span className="ipo-summary-view-hint">
-                View Details
-                <span className="material-symbols-outlined" style={{ fontSize: '14px' }}>
-                  arrow_forward
-                </span>
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* 2. "Needs Action" List: IPOs where allotment/refund date is today or passed */}
-        {needsActionApps.length > 0 && (
-          <div className="needs-action-section">
-            <div className="needs-action-card">
-              <div className="needs-action-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>
-                    notification_important
-                  </span>
-                  <span>Needs Action ({needsActionApps.length})</span>
-                </div>
+            {isActionsMenuOpen && (
+              <div className="ipo-dropdown-menu" role="menu">
                 <button
                   type="button"
-                  className="quick-link-btn"
-                  onClick={() => setSelectedMetricForModal('needs_action')}
-                  style={{ color: '#F87171' }}
+                  className="ipo-dropdown-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsActionsMenuOpen(false);
+                    setIsStockReportModalOpen(true);
+                  }}
+                  disabled={isSendingStockReport}
                 >
-                  <span className="material-symbols-outlined" style={{ fontSize: '15px', verticalAlign: 'middle', marginRight: '4px' }}>
-                    open_in_new
-                  </span>
-                  View in Modal
+                  <span className="material-symbols-outlined">mail</span>
+                  <span>{isSendingStockReport ? 'Sending Report...' : 'Email Stock Report'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="ipo-dropdown-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsActionsMenuOpen(false);
+                    setIsVoiceModalOpen(true);
+                  }}
+                >
+                  <span className="material-symbols-outlined">mic</span>
+                  <span>Voice Command</span>
+                </button>
+                <button
+                  type="button"
+                  className="ipo-dropdown-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsActionsMenuOpen(false);
+                    setAccountToEdit(null);
+                    setIsAccountModalOpen(true);
+                  }}
+                >
+                  <span className="material-symbols-outlined">account_balance</span>
+                  <span>Add Demat Account</span>
                 </button>
               </div>
+            )}
+          </div>
+        </div>
 
-              <div className="needs-action-list">
-                {needsActionApps.map((app) => (
-                  <div key={app.id} className="needs-action-item">
-                    <div className="needs-action-info">
-                      <div className="needs-action-title">
-                        {app.ipoName}
-                      </div>
-                      <div className="needs-action-meta">
-                        <span>{app.accountNickname} ({app.brokerName})</span>
-                        <span>•</span>
-                        <span className="action-badge-urgent">
-                          Result Date: {getRelativeDateLabel(app.resultDate || app.allotmentDate)}
-                        </span>
-                        <span>•</span>
-                        <strong>{formatRupees(app.amountBlocked)} blocked</strong>
-                      </div>
-                    </div>
+        {/* Sub-page navigation */}
+        <IpoTabsNav needsActionCount={needsActionApps.length} />
 
+        {/* Segmented Dashboard Tabs (URL synced via ?tab=...) */}
+        <div
+          className="ipo-segmented-tabs"
+          ref={segTabsRef}
+          onScroll={() => {
+            if (segTabsRef.current) {
+              sessionStorage.setItem('voicespend_ipo_seg_scroll_left', String(segTabsRef.current.scrollLeft));
+            }
+          }}
+          role="tablist"
+          aria-label="IPO Dashboard Sections"
+        >
+          {(
+            [
+              { id: 'overview', label: 'Overview', icon: 'dashboard' },
+              { id: 'upcoming', label: `Upcoming IPOs (${upcomingIpos.length})`, icon: 'event' },
+              {
+                id: 'my-ipos',
+                label: `My IPOs (${appliedApps.length})`,
+                icon: 'assignment_turned_in',
+                badge: needsActionApps.length > 0 ? needsActionApps.length : undefined
+              },
+              { id: 'daily-returns', label: 'Daily Returns', icon: 'insights' },
+              { id: 'reports', label: 'Reports', icon: 'description' }
+            ] as { id: DashboardTab; label: string; icon: string; badge?: number }[]
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === t.id}
+              className={`ipo-seg-tab ${activeTab === t.id ? 'active' : ''}`}
+              onClick={() => {
+                segTabClickedRef.current = true;
+                setActiveTab(t.id);
+              }}
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: '17px' }}>
+                {t.icon}
+              </span>
+              <span>{t.label}</span>
+              {t.badge !== undefined && <span className="ipo-tab-badge">{t.badge}</span>}
+            </button>
+          ))}
+        </div>
+
+        {isLoading ? (
+          <Loader text="Loading IPO portfolios and balances..." />
+        ) : (
+          <>
+
+        {/* ─── TAB 1: OVERVIEW ─── */}
+        {activeTab === 'overview' && (
+          <div className="ipo-tab-stack">
+            {/* Single unified card with at most 4 summary numbers */}
+            <section className="ipo-panel" aria-label="Key Portfolio Numbers">
+              <div className="ipo-unified-stats">
+                <button
+                  type="button"
+                  className="ipo-stat-cell"
+                  onClick={() => setSelectedMetricForModal('total_balance')}
+                >
+                  <span className="ipo-stat-label">Total Balance</span>
+                  <span className="ipo-stat-value">{formatRupees(stats?.totalBalance || 0)}</span>
+                  <span className="ipo-stat-hint">{stats?.totalAccounts || 0} Accounts</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="ipo-stat-cell"
+                  onClick={() => setSelectedMetricForModal('blocked_ipo')}
+                >
+                  <span className="ipo-stat-label">Blocked in IPOs</span>
+                  <span className="ipo-stat-value" style={{ color: 'var(--color-warning)' }}>
+                    {formatRupees(stats?.totalBlocked || 0)}
+                  </span>
+                  <span className="ipo-stat-hint">{stats?.activeApplicationsCount || 0} Active Bids</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="ipo-stat-cell"
+                  onClick={() => setSelectedMetricForModal('free_balance')}
+                >
+                  <span className="ipo-stat-label">Free Balance</span>
+                  <span className="ipo-stat-value" style={{ color: 'var(--color-secondary)' }}>
+                    {formatRupees(stats?.totalFree || 0)}
+                  </span>
+                  <span className="ipo-stat-hint">Liquid &amp; Ready</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="ipo-stat-cell"
+                  onClick={() => setSelectedMetricForModal('accounts_audited')}
+                >
+                  <span className="ipo-stat-label">Accounts Reconciled</span>
+                  <span className="ipo-stat-value" style={{ color: 'var(--color-primary)' }}>
+                    {stats?.verifiedTodayCount || 0} / {stats?.totalAccounts || 0}
+                  </span>
+                  <span className="ipo-stat-hint">Verified in last 24h</span>
+                </button>
+              </div>
+            </section>
+
+            {/* Collapsible Section 1 (Open by default): Upcoming Dates */}
+            <section className="ipo-panel">
+              <button
+                type="button"
+                className="ipo-accordion-trigger"
+                onClick={() => toggleAccordion('overviewActionDates')}
+                aria-expanded={accordions.overviewActionDates}
+              >
+                <div className="ipo-accordion-title-wrap">
+                  <span className="material-symbols-outlined" style={{ color: 'var(--color-primary)' }}>
+                    event_upcoming
+                  </span>
+                  <span>Upcoming Dates ({upcomingDates.length})</span>
+                </div>
+                <span className="material-symbols-outlined">
+                  {accordions.overviewActionDates ? 'expand_less' : 'expand_more'}
+                </span>
+              </button>
+
+              {accordions.overviewActionDates && (
+                <div className="ipo-accordion-body">
+                  <div>
+                    <h3 className="ipo-sub-heading">Next 7 Days (Allotment &amp; Refund)</h3>
+                    {upcomingDates.length === 0 ? (
+                      <div className="ipo-empty-inline">
+                        <span>No allotment or refund dates in the next 7 days.</span>
+                        <button
+                          type="button"
+                          className="ipo-btn-secondary"
+                          onClick={() => setActiveTab('upcoming')}
+                        >
+                          View Upcoming IPOs
+                        </button>
+                      </div>
+                    ) : (
+                      <Table
+                        data={upcomingDates}
+                        keyExtractor={(item) => `${item.ipoName}-${item.date}-${item.type}`}
+                        mobileMode="cards"
+                        columns={[
+                          {
+                            key: 'ipoName',
+                            header: 'IPO',
+                            priority: 'primary',
+                            render: (item) => <span className="ipo-row-primary">{item.ipoName}</span>
+                          },
+                          {
+                            key: 'totalBlocked',
+                            header: 'Blocked',
+                            align: 'right',
+                            numeric: true,
+                            priority: 'primary',
+                            render: (item) => <span style={{ fontWeight: 700 }}>{formatRupees(item.totalBlocked)}</span>
+                          },
+                          {
+                            key: 'type',
+                            header: 'Event',
+                            render: (item) => (item.type === 'allotment' ? 'Allotment' : 'Refund')
+                          },
+                          {
+                            key: 'date',
+                            header: 'Date',
+                            render: (item) => `${formatShortDate(item.date)} (${item.relativeLabel})`
+                          },
+                          {
+                            key: 'accountsCount',
+                            header: 'Accounts',
+                            align: 'right',
+                            numeric: true
+                          }
+                        ]}
+                      />
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Collapsible Section 2 (Closed by default): Accounts Overview */}
+            <section className="ipo-panel">
+              <button
+                type="button"
+                className="ipo-accordion-trigger"
+                onClick={() => toggleAccordion('overviewAccounts')}
+                aria-expanded={accordions.overviewAccounts}
+              >
+                <div className="ipo-accordion-title-wrap">
+                  <span className="material-symbols-outlined" style={{ color: 'var(--color-primary)' }}>
+                    account_balance_wallet
+                  </span>
+                  <span>Accounts Overview ({accounts.length})</span>
+                </div>
+                <span className="material-symbols-outlined">
+                  {accordions.overviewAccounts ? 'expand_less' : 'expand_more'}
+                </span>
+              </button>
+
+              {accordions.overviewAccounts && (
+                <div className="ipo-accordion-body">
+                  <div className="ipo-panel-header" style={{ marginBottom: '8px' }}>
+                    <span className="ipo-panel-sub">Click any account row to inspect holdings &amp; verify.</span>
                     <button
                       type="button"
-                      className="ipo-fab-btn"
-                      style={{ padding: '8px 16px', fontSize: '12px', boxShadow: 'none' }}
-                      onClick={() => handleOpenResultForApp(app)}
+                      className="ipo-btn-secondary"
+                      onClick={() => {
+                        setAccountToEdit(null);
+                        setIsAccountModalOpen(true);
+                      }}
                     >
-                      <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>
-                        how_to_reg
-                      </span>
-                      Update Result
+                      + Add Account
                     </button>
                   </div>
-                ))}
-              </div>
-            </div>
+
+                  {accounts.length === 0 ? (
+                    <div className="ipo-empty-inline">
+                      <span>No demat accounts added yet.</span>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        onClick={() => {
+                          setAccountToEdit(null);
+                          setIsAccountModalOpen(true);
+                        }}
+                      >
+                        Add Account
+                      </Button>
+                    </div>
+                  ) : (
+                    <Table
+                      data={accounts}
+                      keyExtractor={(acc) => acc.id}
+                      mobileMode="cards"
+                      onRowClick={(acc) => setSelectedAccountForDetail(acc)}
+                      columns={[
+                        {
+                          key: 'nickname',
+                          header: 'Account',
+                          priority: 'primary',
+                          render: (acc) => (
+                            <div>
+                              <div className="ipo-row-primary">{acc.nickname}</div>
+                              <div className="ipo-row-sub">{acc.brokerName}</div>
+                            </div>
+                          )
+                        },
+                        {
+                          key: 'balance',
+                          header: 'Total Balance',
+                          align: 'right',
+                          numeric: true,
+                          priority: 'primary',
+                          render: (acc) => <span style={{ fontWeight: 700 }}>{formatRupees(acc.balance)}</span>
+                        },
+                        {
+                          key: 'blockedAmount',
+                          header: 'Blocked',
+                          align: 'right',
+                          numeric: true,
+                          render: (acc) => (
+                            <span style={{ color: 'var(--color-warning)' }}>{formatRupees(acc.blockedAmount)}</span>
+                          )
+                        },
+                        {
+                          key: 'freeAmount',
+                          header: 'Free',
+                          align: 'right',
+                          numeric: true,
+                          render: (acc) => (
+                            <span style={{ color: 'var(--color-secondary)', fontWeight: 600 }}>
+                              {formatRupees(acc.freeAmount)}
+                            </span>
+                          )
+                        },
+                        {
+                          key: 'actions',
+                          header: '',
+                          isActions: true,
+                          align: 'right',
+                          render: (acc) => (
+                            <RowActionsMenu
+                              ariaLabel={`Actions for ${acc.nickname}`}
+                              items={[
+                                {
+                                  label: 'View Details',
+                                  icon: 'visibility',
+                                  onClick: () => setSelectedAccountForDetail(acc)
+                                },
+                                {
+                                  label: 'Edit Account',
+                                  icon: 'edit',
+                                  onClick: () => {
+                                    setAccountToEdit(acc);
+                                    setIsAccountModalOpen(true);
+                                  }
+                                }
+                              ]}
+                            />
+                          )
+                        }
+                      ]}
+                    />
+                  )}
+                </div>
+              )}
+            </section>
           </div>
         )}
 
-        {/* 3. "Upcoming Dates" Timeline: next allotment and refund dates (next 7 days) & Pipeline */}
-        <div className="upcoming-section">
-          <div className="section-title-row">
-            <h2 className="section-heading">
-              <span className="material-symbols-outlined" style={{ color: 'var(--color-primary)' }}>
-                calendar_month
-              </span>
-              Upcoming Dates & IPOs
-            </h2>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <button
-                type="button"
-                className="quick-link-btn"
-                onClick={() => {
-                  setEditingUpcomingIpo(null);
-                  setIsAddUpcomingIpoOpen(true);
-                }}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }}>
-                  add
-                </span>
-                Add Upcoming IPO
-              </button>
-              <span style={{ fontSize: '12px', color: 'var(--color-on-surface-variant)' }}>
-                {upcomingDates.length} event(s)
-              </span>
-            </div>
-          </div>
-
-          {/* Upcoming IPO Pipeline Cards (if any) */}
-          {upcomingIpos.length > 0 && (
-            <div style={{ marginBottom: '1.75rem' }}>
-              <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--color-on-surface-variant)', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '16px', color: 'var(--color-primary)' }}>
-                  new_releases
-                </span>
-                Upcoming IPO Pipeline ({upcomingIpos.length})
-              </div>
-              <div className="upcoming-ipos-grid">
-                {upcomingIpos.map((ipo) => (
-                  <div key={ipo.id} className="upcoming-ipo-card">
-                    <div className="upcoming-ipo-card-header">
-                      <div>
-                        <div className="upcoming-ipo-company">{ipo.companyName}</div>
-                        <div className="upcoming-ipo-sub">
-                          <span className="upcoming-ipo-tag">Price: {ipo.priceBand}</span>
-                          <span className="upcoming-ipo-tag">{ipo.shares} Shares / Lot</span>
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <button
-                          type="button"
-                          className="header-logout-btn"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingUpcomingIpo(ipo);
-                            setIsAddUpcomingIpoOpen(true);
-                          }}
-                          title="Edit upcoming IPO"
-                        >
-                          <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>edit</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="header-logout-btn"
-                          onClick={(e) => handleDeleteUpcomingIpo(ipo.id, e)}
-                          title="Delete upcoming IPO"
-                        >
-                          <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>delete</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="upcoming-ipo-dates-grid">
-                      <div className="upcoming-date-box">
-                        <span className="upcoming-date-label">Opens</span>
-                        <span className="upcoming-date-val">{formatShortDate(ipo.openingDate)}</span>
-                      </div>
-                      <div className="upcoming-date-box">
-                        <span className="upcoming-date-label">Closes</span>
-                        <span className="upcoming-date-val">{formatShortDate(ipo.closingDate)}</span>
-                      </div>
-                      <div className="upcoming-date-box highlight-allotment">
-                        <span className="upcoming-date-label">Result Date</span>
-                        <span className="upcoming-date-val">{formatShortDate(ipo.resultDate)}</span>
-                      </div>
-                      <div className="upcoming-date-box highlight-listing">
-                        <span className="upcoming-date-label">Listing Date</span>
-                        <span className="upcoming-date-val">{formatShortDate(ipo.listingDate)}</span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Timeline of immediate events (Allotment / Refund next 7 days) */}
-          <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--color-on-surface-variant)', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span className="material-symbols-outlined" style={{ fontSize: '16px', color: 'var(--color-secondary)' }}>
-              event_upcoming
-            </span>
-            Allotment & Refund Events (Next 7 Days)
-          </div>
-
-          {upcomingDates.length === 0 ? (
-            <div style={{ padding: '1.75rem', textAlign: 'center', background: 'var(--color-surface)', borderRadius: 'var(--radius-2xl)', border: '1px dashed var(--color-outline-variant)', color: 'var(--color-on-surface-variant)', fontSize: '14px' }}>
-              No upcoming allotment or refund dates in the next 7 days.
-            </div>
-          ) : (
-            <div className="timeline-grid">
-              {upcomingDates.map((item, idx) => (
-                <div key={idx} className={`timeline-card ${item.type}`}>
-                  <div>
-                    <div className="timeline-card-header">
-                      <span className={`timeline-badge ${item.type}`}>
-                        {item.type === 'allotment' ? 'Allotment' : 'Refund'}
-                      </span>
-                      <span className="timeline-rel-date">{item.relativeLabel}</span>
-                    </div>
-                    <div className="timeline-ipo-name">{item.ipoName}</div>
-                    <div style={{ fontSize: '12px', color: 'var(--color-on-surface-variant)', fontWeight: 500 }}>
-                      Scheduled: {formatShortDate(item.date)}
-                    </div>
-                  </div>
-
-                  <div className="timeline-card-footer">
-                    <span>{item.accountsCount} Account{item.accountsCount > 1 ? 's' : ''}</span>
-                    <strong style={{ fontSize: '14px', fontFamily: 'var(--font-family-display)' }}>
-                      ({formatRupees(item.totalBlocked)})
-                    </strong>
-                  </div>
+        {/* ─── TAB 2: UPCOMING IPOS ─── */}
+        {activeTab === 'upcoming' && (
+          <div className="ipo-tab-stack">
+            <section className="ipo-panel">
+              <div className="ipo-panel-header">
+                <div>
+                  <h2 className="ipo-panel-title">Upcoming IPOs ({upcomingIpos.length})</h2>
+                  <p className="ipo-panel-sub">Active IPO pipeline (auto-closes after closing day).</p>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* 4. Applications in IPO: active applied IPOs with Add Application button */}
-        <div style={{ marginBottom: '2.5rem' }}>
-          <div className="section-title-row">
-            <h2 className="section-heading">
-              <span className="material-symbols-outlined" style={{ color: 'var(--color-primary)' }}>
-                assignment_turned_in
-              </span>
-              Applications in IPO
-            </h2>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <button
-                type="button"
-                className="quick-link-btn"
-                onClick={() => setIsAddApplicationOpen(true)}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: '16px', verticalAlign: 'middle', marginRight: '4px' }}>
-                  add
-                </span>
-                Add Application
-              </button>
-              <span style={{ fontSize: '12px', color: 'var(--color-on-surface-variant)' }}>
-                {applications.filter((a) => a.status === 'applied').length} applied
-              </span>
-            </div>
-          </div>
-
-          {applications.filter((a) => a.status === 'applied').length === 0 ? (
-            <div style={{ padding: '1.75rem', textAlign: 'center', background: 'var(--color-surface)', borderRadius: 'var(--radius-2xl)', border: '1px dashed var(--color-outline-variant)', color: 'var(--color-on-surface-variant)', fontSize: '14px' }}>
-              No active IPO applications yet. Click <strong>&quot;+ Add Application&quot;</strong> to apply for upcoming IPOs from multiple accounts.
-            </div>
-          ) : (
-            <div className="applied-ipos-grid">
-              {applications.filter((a) => a.status === 'applied').map((app) => {
-                const acc = accounts.find((a) => a.id === app.accountId);
-                return (
-                  <div key={app.id} className="applied-ipo-card">
-                    <div className="applied-ipo-card-top">
-                      <div>
-                        <div className="applied-ipo-title">{app.ipoName}</div>
-                        <div className="applied-ipo-acc">
-                          {acc?.nickname || 'Account'} &bull; {acc?.brokerName || 'Broker'}
-                        </div>
-                      </div>
-                      <span className="applied-status-badge">
-                        Applied
-                      </span>
-                    </div>
-
-                    <div className="applied-ipo-details">
-                      <div className="applied-detail-item">
-                        <span className="applied-detail-lbl">Lots Applied</span>
-                        <span className="applied-detail-val">{app.lots} Lot{app.lots > 1 ? 's' : ''}</span>
-                      </div>
-                      <div className="applied-detail-item">
-                        <span className="applied-detail-lbl">Blocked Amount</span>
-                        <span className="applied-detail-val highlight-val">{formatRupees(app.amountBlocked)}</span>
-                      </div>
-                      <div className="applied-detail-item">
-                        <span className="applied-detail-lbl">Applied On</span>
-                        <span className="applied-detail-val">{formatShortDate(app.appliedDate)}</span>
-                      </div>
-                      <div className="applied-detail-item">
-                        <span className="applied-detail-lbl">Result Date</span>
-                        <span className="applied-detail-val">{formatShortDate(app.resultDate || app.allotmentDate)}</span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* 5. Accounts Overview: Full-width spacious grid matching the above boxes */}
-        <div style={{ marginBottom: '3rem' }}>
-          <div className="section-title-row">
-            <h2 className="section-heading">
-              <span className="material-symbols-outlined" style={{ color: 'var(--color-primary)' }}>
-                account_balance_wallet
-              </span>
-              Accounts Overview
-            </h2>
-            <button
-              type="button"
-              className="quick-link-btn"
-              onClick={() => {
-                setAccountToEdit(null);
-                setIsAccountModalOpen(true);
-              }}
-              style={{ fontSize: '13px' }}
-            >
-              + Add Account
-            </button>
-          </div>
-
-          <div className="accounts-grid">
-            {accounts.map((acc) => {
-              const blockedPct = acc.balance > 0 ? (acc.blockedAmount / acc.balance) * 100 : 0;
-
-              return (
-                <div
-                  key={acc.id}
-                  className="account-mini-card"
-                  onClick={() => setSelectedAccountForDetail(acc)}
-                  role="button"
-                  tabIndex={0}
-                  title="Click to view detailed account portfolio"
+                <Button
+                  type="button"
+                  variant="primary"
+                  icon="add"
+                  onClick={() => {
+                    setEditingUpcomingIpo(null);
+                    setIsAddUpcomingIpoOpen(true);
+                  }}
                 >
-                  <div>
-                    <div className="account-card-top">
-                      <div>
-                        <div className="account-card-nick">{acc.nickname}</div>
-                        <div className="account-card-broker">{acc.brokerName}</div>
-                      </div>
-                    </div>
+                  Add IPO
+                </Button>
+              </div>
 
-                    <div className="account-balance-row">
-                      <div className="account-balance-total">{formatRupees(acc.balance)}</div>
-                      <div style={{ fontSize: '12px', color: 'var(--color-on-surface-muted)', fontWeight: 500, marginTop: '2px' }}>
-                        Total Ledger Balance
-                      </div>
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="account-split-bar" style={{ height: '7px', margin: '8px 0' }}>
-                      <div className="split-blocked" style={{ width: `${blockedPct}%` }} />
-                      <div className="split-free" style={{ width: `${100 - blockedPct}%` }} />
-                    </div>
-
-                    <div className="account-split-labels">
-                      <span className="label-blocked">
-                        Blocked: ({formatRupees(acc.blockedAmount)})
-                      </span>
-                      <span className="label-free">
-                        Free: {formatRupees(acc.freeAmount)}
-                      </span>
-                    </div>
-                  </div>
+              {upcomingIpos.length === 0 ? (
+                <div className="ipo-empty-inline">
+                  <span>No upcoming IPOs yet. Click &quot;Add IPO&quot; above to add one.</span>
                 </div>
-              );
-            })}
-          </div>
-        </div>
+              ) : (
+                <Table
+                  data={upcomingIpos}
+                  keyExtractor={(ipo) => ipo.id}
+                  mobileMode="cards"
+                  columns={[
+                    {
+                      key: 'companyName',
+                      header: 'Company',
+                      priority: 'primary',
+                      render: (ipo) => <span className="ipo-row-primary">{ipo.companyName}</span>
+                    },
+                    {
+                      key: 'priceBand',
+                      header: 'Price & Lot',
+                      priority: 'primary',
+                      render: (ipo) => (
+                        <div>
+                          <div>{ipo.priceBand}</div>
+                          <div className="ipo-row-sub">{ipo.shares} Shares / Lot</div>
+                        </div>
+                      )
+                    },
+                    {
+                      key: 'window',
+                      header: 'Open – Close',
+                      render: (ipo) =>
+                        `${formatShortDate(ipo.openingDate)} – ${formatShortDate(ipo.closingDate)}`
+                    },
+                    {
+                      key: 'resultDate',
+                      header: 'Result',
+                      render: (ipo) => formatShortDate(ipo.resultDate)
+                    },
+                    {
+                      key: 'listingDate',
+                      header: 'Listing',
+                      render: (ipo) => formatShortDate(ipo.listingDate)
+                    },
+                    {
+                      key: 'actions',
+                      header: '',
+                      isActions: true,
+                      align: 'right',
+                      render: (ipo) => (
+                        <RowActionsMenu
+                          ariaLabel={`Actions for ${ipo.companyName}`}
+                          items={[
+                            {
+                              label: 'Edit',
+                              icon: 'edit',
+                              onClick: () => {
+                                setEditingUpcomingIpo(ipo);
+                                setIsAddUpcomingIpoOpen(true);
+                              }
+                            },
+                            {
+                              label: 'Delete',
+                              icon: 'delete',
+                              danger: true,
+                              onClick: () => handleDeleteUpcomingIpo(ipo.id)
+                            }
+                          ]}
+                        />
+                      )
+                    }
+                  ]}
+                />
+              )}
+            </section>
 
-        {/* Final Statement of Account (Last Section) */}
-        <FinalStatementSection refreshTrigger={accounts.length} />
+            {/* Collapsible: Allotment & Refund Events */}
+            <section className="ipo-panel">
+              <button
+                type="button"
+                className="ipo-accordion-trigger"
+                onClick={() => toggleAccordion('upcomingEvents')}
+                aria-expanded={accordions.upcomingEvents}
+              >
+                <div className="ipo-accordion-title-wrap">
+                  <span className="material-symbols-outlined" style={{ color: 'var(--color-secondary)' }}>
+                    calendar_month
+                  </span>
+                  <span>Allotment &amp; Refund Events (Next 7 Days)</span>
+                </div>
+                <span className="material-symbols-outlined">
+                  {accordions.upcomingEvents ? 'expand_less' : 'expand_more'}
+                </span>
+              </button>
+
+              {accordions.upcomingEvents && (
+                <div className="ipo-accordion-body">
+                  {upcomingDates.length === 0 ? (
+                    <div className="ipo-empty-inline">
+                      <span>No upcoming allotment or refund dates in the next 7 days.</span>
+                    </div>
+                  ) : (
+                    <Table
+                      data={upcomingDates}
+                      keyExtractor={(item) => `up-evt-${item.ipoName}-${item.date}-${item.type}`}
+                      mobileMode="cards"
+                      columns={[
+                        {
+                          key: 'ipoName',
+                          header: 'IPO',
+                          priority: 'primary',
+                          render: (item) => <span className="ipo-row-primary">{item.ipoName}</span>
+                        },
+                        {
+                          key: 'totalBlocked',
+                          header: 'Blocked',
+                          align: 'right',
+                          numeric: true,
+                          priority: 'primary',
+                          render: (item) => <span style={{ fontWeight: 700 }}>{formatRupees(item.totalBlocked)}</span>
+                        },
+                        {
+                          key: 'type',
+                          header: 'Type',
+                          render: (item) => (item.type === 'allotment' ? 'Allotment' : 'Refund')
+                        },
+                        {
+                          key: 'date',
+                          header: 'Date',
+                          render: (item) => `${formatShortDate(item.date)} (${item.relativeLabel})`
+                        },
+                        {
+                          key: 'accountsCount',
+                          header: 'Accounts',
+                          align: 'right',
+                          numeric: true
+                        }
+                      ]}
+                    />
+                  )}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* ─── TAB 3: MY IPOS / HOLDINGS ─── */}
+        {activeTab === 'my-ipos' && (
+          <div className="ipo-tab-stack">
+            {needsActionApps.length > 0 && (
+              <section className="ipo-panel">
+                <button
+                  type="button"
+                  className="ipo-accordion-trigger"
+                  onClick={() => toggleAccordion('myIposNeedsAction')}
+                  aria-expanded={accordions.myIposNeedsAction}
+                >
+                  <div className="ipo-accordion-title-wrap">
+                    <span className="material-symbols-outlined" style={{ color: 'var(--color-error)' }}>
+                      notification_important
+                    </span>
+                    <span>Results Pending Update ({needsActionApps.length})</span>
+                  </div>
+                  <span className="material-symbols-outlined">
+                    {accordions.myIposNeedsAction ? 'expand_less' : 'expand_more'}
+                  </span>
+                </button>
+
+                {accordions.myIposNeedsAction && (
+                  <div className="ipo-accordion-body">
+                    <div className="ipo-panel-header" style={{ marginBottom: '8px' }}>
+                      <span className="ipo-panel-sub">Select accounts with checkboxes to mark allotted or refunded.</span>
+                      <Button type="button" variant="primary" onClick={handleOpenBulkResults}>
+                        Update Results
+                      </Button>
+                    </div>
+                    <Table
+                      data={needsActionApps}
+                      keyExtractor={(app) => `my-na-${app.id}`}
+                      mobileMode="cards"
+                      columns={[
+                        {
+                          key: 'ipoName',
+                          header: 'IPO',
+                          priority: 'primary',
+                          render: (app) => <span className="ipo-row-primary">{app.ipoName}</span>
+                        },
+                        {
+                          key: 'amountBlocked',
+                          header: 'Blocked',
+                          align: 'right',
+                          numeric: true,
+                          priority: 'primary',
+                          render: (app) => <span style={{ fontWeight: 700 }}>{formatRupees(app.amountBlocked)}</span>
+                        },
+                        {
+                          key: 'account',
+                          header: 'Account',
+                          render: (app) => `${app.accountNickname} (${app.brokerName})`
+                        },
+                        {
+                          key: 'resultDate',
+                          header: 'Result Date',
+                          render: (app) => getRelativeDateLabel(app.resultDate || app.allotmentDate)
+                        },
+                        {
+                          key: 'actions',
+                          header: '',
+                          isActions: true,
+                          align: 'right',
+                          render: (app) => (
+                            <button
+                              type="button"
+                              className="ipo-btn-secondary"
+                              onClick={() => handleOpenResultForApp(app)}
+                            >
+                              Update Result
+                            </button>
+                          )
+                        }
+                      ]}
+                    />
+                  </div>
+                )}
+              </section>
+            )}
+
+            <section className="ipo-panel">
+              <div className="ipo-panel-header">
+                <div>
+                  <h2 className="ipo-panel-title">Active IPO Applications ({appliedApps.length})</h2>
+                  <p className="ipo-panel-sub">Manage applied IPOs and update allotment results.</p>
+                </div>
+                <div className="ipo-panel-actions">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    icon="add"
+                    onClick={() => setIsAddApplicationOpen(true)}
+                  >
+                    Add Application
+                  </Button>
+                </div>
+              </div>
+
+              {appliedApps.length === 0 ? (
+                <div className="ipo-empty-inline">
+                  <span>No active IPO applications yet.</span>
+                  <Button type="button" variant="primary" onClick={() => setIsAddApplicationOpen(true)}>
+                    Add Application
+                  </Button>
+                </div>
+              ) : (
+                <Table
+                  data={appliedApps}
+                  keyExtractor={(app) => app.id}
+                  mobileMode="cards"
+                  columns={[
+                    {
+                      key: 'ipoName',
+                      header: 'IPO & Account',
+                      priority: 'primary',
+                      render: (app) => {
+                        const acc = accounts.find((a) => a.id === app.accountId);
+                        return (
+                          <div>
+                            <div className="ipo-row-primary">{app.ipoName}</div>
+                            <div className="ipo-row-sub">
+                              {acc?.nickname || 'Account'} • {acc?.brokerName || 'Broker'}
+                            </div>
+                          </div>
+                        );
+                      }
+                    },
+                    {
+                      key: 'amountBlocked',
+                      header: 'Blocked',
+                      align: 'right',
+                      numeric: true,
+                      priority: 'primary',
+                      render: (app) => <span style={{ fontWeight: 700 }}>{formatRupees(app.amountBlocked)}</span>
+                    },
+                    {
+                      key: 'lots',
+                      header: 'Lots',
+                      render: (app) => `${app.lots} Lot${app.lots > 1 ? 's' : ''}`
+                    },
+                    {
+                      key: 'dates',
+                      header: 'Applied / Result',
+                      render: (app) => (
+                        <div>
+                          <div>{formatShortDate(app.appliedDate)}</div>
+                          <div className="ipo-row-sub">
+                            Result: {formatShortDate(app.resultDate || app.allotmentDate)}
+                          </div>
+                        </div>
+                      )
+                    },
+                    {
+                      key: 'status',
+                      header: 'Status',
+                      render: () => <span className="applied-status-badge">Applied</span>
+                    },
+                    {
+                      key: 'actions',
+                      header: '',
+                      isActions: true,
+                      align: 'right',
+                      render: (app) => (
+                        <RowActionsMenu
+                          ariaLabel={`Actions for ${app.ipoName}`}
+                          items={[
+                            {
+                              label: 'Update Result',
+                              icon: 'how_to_reg',
+                              onClick: () => handleOpenResultForApp(app)
+                            }
+                          ]}
+                        />
+                      )
+                    }
+                  ]}
+                />
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* ─── TAB 4: DAILY RETURNS ─── */}
+        {activeTab === 'daily-returns' && (
+          <div className="ipo-tab-stack">
+            <DailyReturnsPanel />
+          </div>
+        )}
+
+        {/* ─── TAB 5: REPORTS ─── */}
+        {activeTab === 'reports' && (
+          <div className="ipo-tab-stack">
+            <section className="ipo-panel">
+              <div className="ipo-panel-header">
+                <div>
+                  <h2 className="ipo-panel-title">Reports &amp; Exports</h2>
+                  <p className="ipo-panel-sub">Open Monthly Report, Total Overview, Daily Returns History, or Email Stock Report.</p>
+                </div>
+              </div>
+              <div className="ipo-reports-links">
+                <Link to={ROUTES.IPO_MONTHLY_REPORT} className="ipo-btn-secondary">
+                  <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>
+                    calendar_month
+                  </span>
+                  <span>Open Monthly Report &amp; Charts</span>
+                </Link>
+                <Link to={ROUTES.IPO_TOTAL_OVERVIEW} className="ipo-btn-secondary">
+                  <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>
+                    summarize
+                  </span>
+                  <span>Open Total Overview</span>
+                </Link>
+                <Link to={ROUTES.IPO_DAILY_RETURNS_HISTORY} className="ipo-btn-secondary">
+                  <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>
+                    history
+                  </span>
+                  <span>Open Daily Returns History</span>
+                </Link>
+                <Button
+                  type="button"
+                  variant="primary"
+                  icon="mail"
+                  onClick={() => setIsStockReportModalOpen(true)}
+                  disabled={isSendingStockReport}
+                >
+                  {isSendingStockReport ? 'Sending...' : 'Email Stock Report'}
+                </Button>
+              </div>
+            </section>
+          </div>
+        )}
+          </>
+        )}
       </main>
 
-      {/* Floating Action Button: + Apply IPO & Mic button */}
-      <div className="ipo-fab-container">
-        <button
-          type="button"
-          className="ipo-mic-fab"
-          onClick={() => setIsVoiceModalOpen(true)}
-          title="Voice Command for IPO"
-          aria-label="Voice Command"
-        >
-          <span className="material-symbols-outlined" style={{ fontSize: '22px' }}>
-            mic
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="ipo-fab-btn"
-          onClick={() => setIsQuickApplyOpen(true)}
-          title="Apply for an IPO"
-        >
-          <span className="material-symbols-outlined" style={{ fontSize: '20px' }}>
-            add
-          </span>
-          <span>+ Apply IPO</span>
-        </button>
-      </div>
-
       {/* Modals */}
-      <QuickApplyModal
-        isOpen={isQuickApplyOpen}
-        onClose={() => setIsQuickApplyOpen(false)}
-        onSuccess={loadData}
-      />
-
       <QuickResultModal
         isOpen={isQuickResultOpen}
         onClose={() => setIsQuickResultOpen(false)}
@@ -839,6 +1062,7 @@ export const IPODashboardPage: React.FC = () => {
         applications={applications}
         needsActionApps={needsActionApps}
         onOpenResultForApp={handleOpenResultForApp}
+        onRefresh={loadData}
         onOpenVerifyModal={(acc) => {
           setSelectedAccountForDetail(acc);
         }}

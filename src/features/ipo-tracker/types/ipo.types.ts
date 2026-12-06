@@ -54,20 +54,6 @@ export interface AddUpcomingIpoPayload {
   listingDate: string;
 }
 
-export type ReminderType = 'allotment' | 'refund' | 'verify';
-export type ReminderStatus = 'upcoming' | 'due' | 'done';
-
-export interface Reminder {
-  id: string;
-  type: ReminderType;
-  ipoApplicationId?: string;
-  accountId?: string;
-  title: string;
-  description: string;
-  dueDate: string; // YYYY-MM-DD
-  status: ReminderStatus;
-}
-
 export interface IpoGroup {
   ipoName: string;
   totalBlocked: number;
@@ -113,12 +99,6 @@ export interface VoiceCommandParseResult {
     amount?: number;
     status?: IpoStatus;
   };
-}
-
-export interface ReminderSettings {
-  emailReminder: boolean;
-  inAppReminder: boolean;
-  timeOfDay: string;
 }
 
 export interface StockHolding {

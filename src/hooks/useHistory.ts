@@ -6,7 +6,9 @@ export const useHistory = () => {
   const [historyGroups, setHistoryGroups] = useState<DailyHistoryGroup[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [viewMode, setViewMode] = useState<HistoryViewMode>('daily');
-  const [selectedDate, setSelectedDate] = useState<string>('October 24, 2023'); // Placeholder for now
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    new Date().toLocaleDateString('en-IN', { month: 'long', day: 'numeric', year: 'numeric' })
+  );
 
   useEffect(() => {
     const fetchHistory = async () => {

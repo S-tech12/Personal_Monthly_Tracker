@@ -1,7 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Modal } from '../../../components/common/Modal';
 import { Button } from '../../../components/common/Button';
+import { Table } from '../../../components/common/Table';
 import { IpoStatusBadge } from './IpoStatusBadge';
+import { ipoService } from '../services/ipoService';
+import toast from 'react-hot-toast';
 import type {
   AccountWithDerived,
   IpoApplication
@@ -25,6 +28,7 @@ interface MetricDetailModalProps {
   needsActionApps: (IpoApplication & { accountNickname: string; brokerName: string })[];
   onOpenResultForApp?: (app: IpoApplication) => void;
   onOpenVerifyModal?: (acc: AccountWithDerived) => void;
+  onRefresh?: () => Promise<void> | void;
 }
 
 export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
@@ -35,9 +39,24 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
   applications,
   needsActionApps,
   onOpenResultForApp,
-  onOpenVerifyModal
+  onRefresh
 }) => {
+  const [verifyingAccountId, setVerifyingAccountId] = useState<string | null>(null);
+
   if (!metricType || !isOpen) return null;
+
+  const handleVerifyAccount = async (acc: AccountWithDerived) => {
+    setVerifyingAccountId(acc.id);
+    try {
+      await ipoService.verifyAccount(acc.id, acc.balance, false);
+      toast.success(`Verified ${acc.nickname}`);
+      await onRefresh?.();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to verify account');
+    } finally {
+      setVerifyingAccountId(null);
+    }
+  };
 
   const accountsMap = new Map(accounts.map((a) => [a.id, a]));
   const activeApps = applications.filter((a) => a.status === 'applied');
@@ -537,59 +556,72 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
               </span>
             </div>
 
-            <div className="table-scroll-container">
-              <table className="table">
-                <thead className="table-header">
-                  <tr>
-                    <th className="table-header-cell">Account Name</th>
-                    <th className="table-header-cell">Broker & Owner</th>
-                    <th className="table-header-cell" style={{ textAlign: 'right' }}>Recorded Balance</th>
-                    <th className="table-header-cell">Last Verified</th>
-                    <th className="table-header-cell">Status</th>
-                    <th className="table-header-cell" style={{ textAlign: 'right' }}>Action</th>
-                  </tr>
-                </thead>
-                <tbody className="table-body">
-                  {accounts.map((acc) => {
+            <Table
+              data={accounts}
+              keyExtractor={(acc) => acc.id}
+              mobileMode="cards"
+              emptyMessage="No accounts yet"
+              columns={[
+                {
+                  key: 'nickname',
+                  header: 'Account Name',
+                  priority: 'primary',
+                  render: (acc) => <strong style={{ overflowWrap: 'anywhere' }}>{acc.nickname}</strong>
+                },
+                {
+                  key: 'balance',
+                  header: 'Recorded Balance',
+                  align: 'right',
+                  numeric: true,
+                  priority: 'primary',
+                  render: (acc) => (
+                    <span style={{ fontWeight: 700, fontFamily: 'var(--font-family-display)' }}>
+                      {formatRupees(acc.balance)}
+                    </span>
+                  )
+                },
+                {
+                  key: 'lastVerifiedAt',
+                  header: 'Last Verified',
+                  render: (acc) => (acc.lastVerifiedAt ? getRelativeDateLabel(acc.lastVerifiedAt) : 'Never')
+                },
+                {
+                  key: 'status',
+                  header: 'Status',
+                  render: (acc) => {
                     const isFresh = acc.lastVerifiedAt && new Date(acc.lastVerifiedAt).getTime() > oneDayAgo;
                     return (
-                      <tr key={acc.id} className="table-row">
-                        <td className="table-cell">
-                          <strong>{acc.nickname}</strong>
-                        </td>
-                        <td className="table-cell">
-                          <span>{acc.brokerName}</span>
-                        </td>
-                        <td className="table-cell" style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'var(--font-family-display)' }}>
-                          {formatRupees(acc.balance)}
-                        </td>
-                        <td className="table-cell">
-                          {acc.lastVerifiedAt ? getRelativeDateLabel(acc.lastVerifiedAt) : 'Never'}
-                        </td>
-                        <td className="table-cell">
-                          <span className={`verify-last-badge ${isFresh ? 'fresh' : 'stale'}`}>
-                            {isFresh ? 'Verified Today' : 'Pending Audit'}
-                          </span>
-                        </td>
-                        <td className="table-cell" style={{ textAlign: 'right' }}>
-                          <Button
-                            variant="outline"
-                            style={{ padding: '4px 10px', fontSize: '12px', height: 'auto' }}
-                            onClick={() => {
-                              onClose();
-                              onOpenVerifyModal?.(acc);
-                            }}
-                            icon="verified"
-                          >
-                            Verify
-                          </Button>
-                        </td>
-                      </tr>
+                      <span
+                        className={`verify-last-badge ${isFresh ? 'fresh' : 'stale'}`}
+                        style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center' }}
+                      >
+                        {isFresh ? 'Verified Today' : 'Pending Audit'}
+                      </span>
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                  }
+                },
+                {
+                  key: 'action',
+                  header: 'Action',
+                  isActions: true,
+                  align: 'right',
+                  render: (acc) => {
+                    const isVerifying = verifyingAccountId === acc.id;
+                    return (
+                      <Button
+                        variant="outline"
+                        style={{ padding: '6px 12px', fontSize: '12px', height: 'auto', minHeight: '36px' }}
+                        onClick={() => handleVerifyAccount(acc)}
+                        disabled={isVerifying}
+                        icon="verified"
+                      >
+                        {isVerifying ? 'Verifying...' : 'Verify'}
+                      </Button>
+                    );
+                  }
+                }
+              ]}
+            />
           </div>
         )}
       </div>

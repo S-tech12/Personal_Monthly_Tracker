@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Header } from '../../../components/common/Header';
 import { BottomNav } from '../../../components/common/BottomNav';
 import { Button } from '../../../components/common/Button';
+import { Table } from '../../../components/common/Table';
 import { Loader } from '../../../components/common/Loader';
 import { MAIN_NAV_ITEMS } from '../../../constants/navigation';
 import { ROUTES } from '../../../constants/routes';
@@ -209,16 +210,6 @@ export const IPODailyReturnsPage: React.FC = () => {
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="ipo-page">
-        <Header title="Spendly" navItems={MAIN_NAV_ITEMS} />
-        <Loader text="Loading Daily Returns..." />
-        <BottomNav navItems={MAIN_NAV_ITEMS} />
-      </div>
-    );
-  }
-
   return (
     <div className="ipo-page">
       <Header title="Spendly" navItems={MAIN_NAV_ITEMS} />
@@ -251,57 +242,37 @@ export const IPODailyReturnsPage: React.FC = () => {
 
         <IpoTabsNav />
 
+        {isLoading ? (
+          <Loader text="Loading Daily Returns..." />
+        ) : (
+          <>
+
         {/* Live Summary Cards */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-            gap: '1rem',
-            marginBottom: '1.25rem'
-          }}
-        >
-          <div
-            style={{
-              background: 'var(--color-surface)',
-              border: '1px solid var(--color-outline-variant)',
-              borderRadius: 'var(--radius-xl)',
-              padding: '1rem 1.25rem'
-            }}
-          >
-            <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-on-surface-variant)', textTransform: 'uppercase' }}>
+        <div className="daily-returns-summary-grid">
+          <div className="daily-returns-summary-card span-full-mobile">
+            <div className="daily-returns-summary-label">
               Total Investment
             </div>
-            <div style={{ fontSize: '1.5rem', fontWeight: 800, marginTop: '4px', fontFamily: 'var(--font-family-display)' }}>
+            <div className="daily-returns-summary-value">
               {formatINR(liveSummary.totalInvestment)}
             </div>
           </div>
 
-          <div
-            style={{
-              background: 'var(--color-surface)',
-              border: '1px solid var(--color-outline-variant)',
-              borderRadius: 'var(--radius-xl)',
-              padding: '1rem 1.25rem'
-            }}
-          >
-            <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-on-surface-variant)', textTransform: 'uppercase' }}>
+          <div className="daily-returns-summary-card">
+            <div className="daily-returns-summary-label">
               Total Return
             </div>
             <div
+              className="daily-returns-summary-value"
               style={{
-                fontSize: '1.5rem',
-                fontWeight: 800,
-                marginTop: '4px',
-                fontFamily: 'var(--font-family-display)',
                 color: liveSummary.totalReturns >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
               }}
             >
               {formatPct(liveSummary.totalReturnPct, true)}
             </div>
             <div
+              className="daily-returns-summary-sub"
               style={{
-                fontSize: '0.88rem',
-                fontWeight: 700,
                 color: liveSummary.totalReturns >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
               }}
             >
@@ -309,32 +280,21 @@ export const IPODailyReturnsPage: React.FC = () => {
             </div>
           </div>
 
-          <div
-            style={{
-              background: 'var(--color-surface)',
-              border: '1px solid var(--color-outline-variant)',
-              borderRadius: 'var(--radius-xl)',
-              padding: '1rem 1.25rem'
-            }}
-          >
-            <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-on-surface-variant)', textTransform: 'uppercase' }}>
+          <div className="daily-returns-summary-card">
+            <div className="daily-returns-summary-label">
               Today&apos;s Gain / Loss
             </div>
             <div
+              className="daily-returns-summary-value"
               style={{
-                fontSize: '1.5rem',
-                fontWeight: 800,
-                marginTop: '4px',
-                fontFamily: 'var(--font-family-display)',
                 color: liveSummary.oneDayGainLoss >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
               }}
             >
               {formatINR(liveSummary.oneDayGainLoss, true)}
             </div>
             <div
+              className="daily-returns-summary-sub"
               style={{
-                fontSize: '0.88rem',
-                fontWeight: 700,
                 color: liveSummary.oneDayGainLoss >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
               }}
             >
@@ -344,23 +304,16 @@ export const IPODailyReturnsPage: React.FC = () => {
         </div>
 
         {/* Account Input Rows */}
-        <form
-          onSubmit={handleSaveToday}
-          style={{
-            background: 'var(--color-surface)',
-            border: '1px solid var(--color-outline-variant)',
-            borderRadius: 'var(--radius-xl)',
-            padding: '1.25rem',
-            marginBottom: '1.5rem'
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
-            <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>
+        <form onSubmit={handleSaveToday} className="daily-returns-form">
+          <div className="daily-returns-form-header">
+            <h2 className="daily-returns-section-title">
               Enter Today&apos;s Returns by Account
             </h2>
-            <Button type="submit" variant="primary" icon="save" disabled={isSaving || accounts.length === 0}>
-              {isSaving ? 'Saving...' : 'Save for today'}
-            </Button>
+            <div className="daily-returns-save-desktop">
+              <Button type="submit" variant="primary" icon="save" disabled={isSaving || accounts.length === 0}>
+                {isSaving ? 'Saving...' : 'Save for today'}
+              </Button>
+            </div>
           </div>
 
           {accounts.length === 0 ? (
@@ -368,72 +321,79 @@ export const IPODailyReturnsPage: React.FC = () => {
               No accounts found. Create accounts in the Overview or Accounts section first.
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            <div className="daily-returns-accounts-list">
               {accounts.map((acc) => {
                 const row = inputs[acc.id] || { totalInvested: '', totalReturns: '', oneDayReturns: '' };
                 return (
-                  <div
-                    key={acc.id}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'minmax(180px, 1.2fr) repeat(3, minmax(130px, 1fr))',
-                      gap: '0.75rem',
-                      alignItems: 'end',
-                      padding: '0.9rem',
-                      borderRadius: 'var(--radius-lg)',
-                      background: 'var(--color-surface-container)',
-                      border: '1px solid var(--color-outline-variant)'
-                    }}
-                  >
-                    <div>
+                  <div key={acc.id} className="daily-returns-account-row">
+                    <div className="daily-returns-account-info">
                       <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{acc.nickname}</div>
                       <div style={{ fontSize: '0.78rem', color: 'var(--color-on-surface-variant)' }}>
                         {acc.brokerName}
                       </div>
                     </div>
 
-                    <div className="sheet-field" style={{ margin: 0 }}>
-                      <label className="sheet-label">Total Invested (₹)</label>
-                      <input
-                        type="number"
-                        step="any"
-                        min="0"
-                        className="sheet-input"
-                        value={row.totalInvested}
-                        onChange={(e) => handleInputChange(acc.id, 'totalInvested', e.target.value)}
-                        placeholder="0.00"
-                        required
-                      />
-                    </div>
+                    <div className="daily-returns-inputs-grid">
+                      <div className="sheet-field daily-returns-field-invested" style={{ margin: 0 }}>
+                        <label className="sheet-label">Invested (₹)</label>
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          inputMode="decimal"
+                          className="sheet-input"
+                          value={row.totalInvested}
+                          onChange={(e) => handleInputChange(acc.id, 'totalInvested', e.target.value)}
+                          placeholder="0.00"
+                          required
+                        />
+                      </div>
 
-                    <div className="sheet-field" style={{ margin: 0 }}>
-                      <label className="sheet-label">Total Returns (₹)</label>
-                      <input
-                        type="number"
-                        step="any"
-                        className="sheet-input"
-                        value={row.totalReturns}
-                        onChange={(e) => handleInputChange(acc.id, 'totalReturns', e.target.value)}
-                        placeholder="0.00"
-                        required
-                      />
-                    </div>
+                      <div className="sheet-field" style={{ margin: 0 }}>
+                        <label className="sheet-label">Total returns (₹)</label>
+                        <input
+                          type="number"
+                          step="any"
+                          inputMode="decimal"
+                          className="sheet-input"
+                          value={row.totalReturns}
+                          onChange={(e) => handleInputChange(acc.id, 'totalReturns', e.target.value)}
+                          placeholder="0.00"
+                          required
+                        />
+                      </div>
 
-                    <div className="sheet-field" style={{ margin: 0 }}>
-                      <label className="sheet-label">1D Returns (₹)</label>
-                      <input
-                        type="number"
-                        step="any"
-                        className="sheet-input"
-                        value={row.oneDayReturns}
-                        onChange={(e) => handleInputChange(acc.id, 'oneDayReturns', e.target.value)}
-                        placeholder="0.00"
-                        required
-                      />
+                      <div className="sheet-field" style={{ margin: 0 }}>
+                        <label className="sheet-label">1D returns (₹)</label>
+                        <input
+                          type="number"
+                          step="any"
+                          inputMode="decimal"
+                          className="sheet-input"
+                          value={row.oneDayReturns}
+                          onChange={(e) => handleInputChange(acc.id, 'oneDayReturns', e.target.value)}
+                          placeholder="0.00"
+                          required
+                        />
+                      </div>
                     </div>
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {accounts.length > 0 && (
+            <div className="daily-returns-save-mobile-sticky">
+              <Button
+                type="submit"
+                variant="primary"
+                icon="save"
+                disabled={isSaving}
+                style={{ width: '100%' }}
+              >
+                {isSaving ? 'Saving...' : 'Save for today'}
+              </Button>
             </div>
           )}
         </form>
@@ -470,57 +430,75 @@ export const IPODailyReturnsPage: React.FC = () => {
             </div>
           ) : (
             <>
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid var(--color-outline-variant)', textAlign: 'left' }}>
-                      <th style={{ padding: '10px 8px' }}>Date</th>
-                      <th style={{ padding: '10px 8px', textAlign: 'right' }}>Invested</th>
-                      <th style={{ padding: '10px 8px', textAlign: 'right' }}>Total Return</th>
-                      <th style={{ padding: '10px 8px', textAlign: 'right' }}>Return %</th>
-                      <th style={{ padding: '10px 8px', textAlign: 'right' }}>1D Gain/Loss</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {weekData.rows.map((r) => (
-                      <tr key={r.date} style={{ borderBottom: '1px solid var(--color-outline-variant)' }}>
-                        <td style={{ padding: '10px 8px', fontWeight: 600 }}>{formatDisplayDate(r.date)}</td>
-                        <td style={{ padding: '10px 8px', textAlign: 'right' }}>{formatINR(r.totalInvested)}</td>
-                        <td
-                          style={{
-                            padding: '10px 8px',
-                            textAlign: 'right',
-                            fontWeight: 700,
-                            color: r.totalReturns >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
-                          }}
-                        >
-                          {formatINR(r.totalReturns, true)}
-                        </td>
-                        <td
-                          style={{
-                            padding: '10px 8px',
-                            textAlign: 'right',
-                            fontWeight: 700,
-                            color: r.returnPct >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
-                          }}
-                        >
-                          {formatPct(r.returnPct, true)}
-                        </td>
-                        <td
-                          style={{
-                            padding: '10px 8px',
-                            textAlign: 'right',
-                            fontWeight: 700,
-                            color: r.oneDayReturns >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
-                          }}
-                        >
-                          {formatINR(r.oneDayReturns, true)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Table
+                data={weekData.rows}
+                keyExtractor={(r) => r.date}
+                mobileMode="cards"
+                columns={[
+                  {
+                    key: 'date',
+                    header: 'Date',
+                    priority: 'primary',
+                    render: (r) => <span style={{ fontWeight: 600 }}>{formatDisplayDate(r.date)}</span>
+                  },
+                  {
+                    key: 'totalReturns',
+                    header: 'Total Return',
+                    align: 'right',
+                    numeric: true,
+                    priority: 'primary',
+                    render: (r) => (
+                      <span
+                        style={{
+                          fontWeight: 700,
+                          color: r.totalReturns >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                        }}
+                      >
+                        {formatINR(r.totalReturns, true)}
+                      </span>
+                    )
+                  },
+                  {
+                    key: 'totalInvested',
+                    header: 'Invested',
+                    align: 'right',
+                    numeric: true,
+                    render: (r) => formatINR(r.totalInvested)
+                  },
+                  {
+                    key: 'returnPct',
+                    header: 'Return %',
+                    align: 'right',
+                    numeric: true,
+                    render: (r) => (
+                      <span
+                        style={{
+                          fontWeight: 700,
+                          color: r.returnPct >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                        }}
+                      >
+                        {formatPct(r.returnPct, true)}
+                      </span>
+                    )
+                  },
+                  {
+                    key: 'oneDayReturns',
+                    header: '1D Gain/Loss',
+                    align: 'right',
+                    numeric: true,
+                    render: (r) => (
+                      <span
+                        style={{
+                          fontWeight: 700,
+                          color: r.oneDayReturns >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
+                        }}
+                      >
+                        {formatINR(r.oneDayReturns, true)}
+                      </span>
+                    )
+                  }
+                ]}
+              />
 
               <div
                 style={{
@@ -549,6 +527,8 @@ export const IPODailyReturnsPage: React.FC = () => {
             </>
           )}
         </section>
+          </>
+        )}
       </main>
 
       <BottomNav navItems={MAIN_NAV_ITEMS} />

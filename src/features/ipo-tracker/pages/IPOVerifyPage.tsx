@@ -101,16 +101,6 @@ export const IPOVerifyPage: React.FC = () => {
 
   const pctVerified = accounts.length > 0 ? (verifiedCount / accounts.length) * 100 : 0;
 
-  if (isLoading) {
-    return (
-      <div className="ipo-page">
-        <Header title="Spendly" navItems={MAIN_NAV_ITEMS} />
-        <Loader text="Reconciling account balances..." />
-        <BottomNav navItems={MAIN_NAV_ITEMS} />
-      </div>
-    );
-  }
-
   return (
     <div className="ipo-page">
       <Header title="Spendly" navItems={MAIN_NAV_ITEMS} />
@@ -133,6 +123,11 @@ export const IPOVerifyPage: React.FC = () => {
         </div>
 
         <IpoTabsNav />
+
+        {isLoading ? (
+          <Loader text="Reconciling account balances..." />
+        ) : (
+          <>
 
         {/* Progress Card */}
         <div
@@ -261,6 +256,8 @@ export const IPOVerifyPage: React.FC = () => {
             );
           })}
         </div>
+          </>
+        )}
       </main>
 
       <BottomNav navItems={MAIN_NAV_ITEMS} />
