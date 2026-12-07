@@ -66,6 +66,14 @@ export const FinalStatementSection: React.FC<FinalStatementSectionProps> = ({ re
     loadStatement(asOn, includeCash);
   }, [asOn, includeCash, refreshTrigger]);
 
+  useEffect(() => {
+    const handleBalancesUpdated = () => {
+      loadStatement(asOn, includeCash);
+    };
+    window.addEventListener('ipo-balances-updated', handleBalancesUpdated);
+    return () => window.removeEventListener('ipo-balances-updated', handleBalancesUpdated);
+  }, [asOn, includeCash]);
+
   const handleDownloadPdf = async () => {
     setIsDownloading(true);
     try {
@@ -164,7 +172,7 @@ export const FinalStatementSection: React.FC<FinalStatementSectionProps> = ({ re
         <Table
           data={data.rows}
           keyExtractor={(row) => row.accountId}
-          mobileMode="cards"
+          mobileMode="scroll"
           stickyFirstColumn
           emptyMessage="No accounts found."
           columns={[

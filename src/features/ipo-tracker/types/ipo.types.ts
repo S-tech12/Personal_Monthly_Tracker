@@ -1,4 +1,4 @@
-export type IpoStatus = 'applied' | 'allotted' | 'not_allotted' | 'listed' | 'sold';
+export type IpoStatus = 'applied' | 'allotted' | 'partly_allotted' | 'not_allotted' | 'listed' | 'sold';
 
 export interface Account {
   id: string;
@@ -21,6 +21,13 @@ export interface IpoApplication {
   accountId: string;
   amountBlocked: number;
   lots: number;
+  appliedLots?: number;
+  sharesPerLot?: number;
+  pricePerShare?: number;
+  appliedAmount?: number;
+  allottedLots?: number | null;
+  allottedAmount?: number;
+  releasedAmount?: number;
   appliedDate: string; // YYYY-MM-DD
   resultDate?: string; // YYYY-MM-DD (Result / Allotment Date)
   allotmentDate: string; // YYYY-MM-DD
@@ -66,6 +73,25 @@ export interface IpoGroup {
   primaryStatus: IpoStatus;
 }
 
+export interface ApplicationSectionAccount {
+  id: string;
+  accountNickname: string;
+  brokerName: string;
+  lots: number;
+  appliedLots?: number;
+  allottedLots?: number | null;
+  amountBlocked: number;
+  appliedAmount?: number;
+  status: IpoStatus;
+}
+
+export interface ApplicationSectionGroup {
+  companyName: string;
+  date: string;
+  totalLots: number;
+  accounts: ApplicationSectionAccount[];
+}
+
 export interface IpoSummaryStats {
   totalBalance: number;
   totalBlocked: number;
@@ -77,12 +103,17 @@ export interface IpoSummaryStats {
 }
 
 export interface ApplyIpoPayload {
+  ipoId?: string;
   ipoName: string;
+  entries?: { accountId: string; lots: number }[];
+  sharesPerLot?: number;
+  pricePerShare?: number;
   accountIds: string[];
   amountPerAccount: number;
   lots: number;
   appliedDate: string;
   allotmentDate: string;
+  resultDate?: string;
   refundDate: string;
   notes?: string;
 }

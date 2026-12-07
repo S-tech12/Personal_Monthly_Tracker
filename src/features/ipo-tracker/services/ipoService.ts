@@ -6,6 +6,7 @@ import type {
   IpoStatus,
   IpoSummaryStats,
   ApplyIpoPayload,
+  ApplicationSectionGroup,
   UpcomingIpo,
   AddUpcomingIpoPayload,
   StockAccountSummary,
@@ -75,46 +76,36 @@ class IpoService {
 
   // --- ACCOUNTS ---
 
-  public async getAccounts(): Promise<AccountWithDerived[]> {
-    try {
-      const response = await fetch(`${API_URL}/ipo/accounts`, {
-        method: 'GET',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include'
-      });
-      if (response.ok) {
-        const json = await response.json();
-        if (Array.isArray(json.data)) {
-          const serverAccounts: Account[] = json.data.map((item: any) => ({
-            id: item._id || item.id,
-            nickname: item.nickname,
-            brokerName: item.brokerName,
-            balance: Number(item.balance) || 0,
-            lastVerifiedAt: item.lastVerifiedAt
-          }));
-          this.state.accounts = serverAccounts;
-          this.saveState(this.state);
-        }
-      }
-    } catch (err) {
-      // Local state fallback if backend route unavailable
+  private notifyBalancesUpdated(): void {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ipo-balances-updated'));
     }
+  }
 
-    // Derive blockedAmount and freeAmount for each account
-    return this.state.accounts.map((acc) => {
-      const activeApps = this.state.applications.filter(
-        (app) => app.accountId === acc.id && app.status === 'applied'
-      );
-      const blockedAmount = activeApps.reduce((sum, app) => sum + (app.amountBlocked || 0), 0);
-      const freeAmount = Math.max(0, acc.balance - blockedAmount);
-
-      return {
-        ...acc,
-        blockedAmount,
-        freeAmount,
-        activeIpoCount: activeApps.length
-      };
+  public async getAccounts(): Promise<AccountWithDerived[]> {
+    const response = await fetch(`${API_URL}/ipo/accounts`, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include'
     });
+    if (!response.ok) {
+      throw new Error('Failed to fetch accounts');
+    }
+    const json = await response.json();
+    const list = Array.isArray(json.data) ? json.data : [];
+    const serverAccounts: AccountWithDerived[] = list.map((item: any) => ({
+      id: item._id || item.id,
+      nickname: item.nickname,
+      brokerName: item.brokerName,
+      balance: Number(item.totalBalance ?? item.balance) || 0,
+      blockedAmount: Number(item.blockedAmount ?? item.blocked) || 0,
+      freeAmount: Number(item.freeAmount) || 0,
+      activeIpoCount: Number(item.activeIpoCount) || 0,
+      lastVerifiedAt: item.lastVerifiedAt
+    }));
+    this.state.accounts = serverAccounts.map(({ blockedAmount: _b, freeAmount: _f, activeIpoCount: _c, ...acc }) => acc);
+    this.saveState(this.state);
+    return serverAccounts;
   }
 
   public async getAccountById(id: string): Promise<AccountWithDerived | null> {
@@ -374,7 +365,20 @@ class IpoService {
             ipoName: item.ipoName,
             accountId: String(item.accountId?._id || item.accountId),
             amountBlocked: Number(item.amountBlocked) || 0,
-            lots: Number(item.lots) || 1,
+            lots: Number(item.appliedLots ?? item.lots) || 1,
+            appliedLots: Number(item.appliedLots ?? item.lots) || 1,
+            sharesPerLot: Number(item.sharesPerLot) || 1,
+            pricePerShare: Number(item.pricePerShare) || 0,
+            appliedAmount:
+              Number(item.appliedAmount) > 0
+                ? Number(item.appliedAmount)
+                : Number(item.amountBlocked) || 0,
+            allottedLots:
+              item.allottedLots !== null && item.allottedLots !== undefined
+                ? Number(item.allottedLots)
+                : null,
+            allottedAmount: Number(item.allottedAmount) || 0,
+            releasedAmount: Number(item.releasedAmount) || 0,
             appliedDate: item.appliedDate,
             resultDate: item.resultDate || item.allotmentDate,
             allotmentDate: item.allotmentDate,
@@ -392,6 +396,11 @@ class IpoService {
 
     if (filter === 'all') {
       return [...this.state.applications];
+    }
+    if (filter === 'allotted') {
+      return this.state.applications.filter(
+        (app) => app.status === 'allotted' || app.status === 'partly_allotted'
+      );
     }
     return this.state.applications.filter((app) => app.status === filter);
   }
@@ -426,6 +435,7 @@ class IpoService {
       const statusBreakdown: Record<IpoStatus, number> = {
         applied: 0,
         allotted: 0,
+        partly_allotted: 0,
         not_allotted: 0,
         listed: 0,
         sold: 0
@@ -439,6 +449,7 @@ class IpoService {
       let primaryStatus: IpoStatus = 'applied';
       if (statusBreakdown.applied > 0) primaryStatus = 'applied';
       else if (statusBreakdown.allotted > 0) primaryStatus = 'allotted';
+      else if (statusBreakdown.partly_allotted > 0) primaryStatus = 'partly_allotted';
       else if (statusBreakdown.listed > 0) primaryStatus = 'listed';
       else if (statusBreakdown.sold > 0) primaryStatus = 'sold';
       else if (statusBreakdown.not_allotted > 0) primaryStatus = 'not_allotted';
@@ -475,60 +486,65 @@ class IpoService {
     if (!payload.ipoName.trim()) {
       throw new Error('IPO name is required');
     }
-    if (!payload.accountIds || payload.accountIds.length === 0) {
+    const hasEntries = Array.isArray(payload.entries) && payload.entries.length > 0;
+    if (!hasEntries && (!payload.accountIds || payload.accountIds.length === 0)) {
       throw new Error('Select at least one account');
     }
 
-    const createdApps: IpoApplication[] = [];
-    const accountsWithDerived = await this.getAccounts();
-
-    for (const accId of payload.accountIds) {
-      const acc = accountsWithDerived.find((a) => a.id === accId);
-      if (!acc) continue;
-
-      if (acc.freeAmount < payload.amountPerAccount) {
-        throw new Error(
-          `Insufficient free balance in ${acc.nickname}. Free: ₹${acc.freeAmount.toLocaleString('en-IN')}, Needed: ₹${payload.amountPerAccount.toLocaleString('en-IN')}`
-        );
-      }
-
-      const newApp: IpoApplication = {
-        id: `app-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-        ipoName: payload.ipoName.trim(),
-        accountId: accId,
-        amountBlocked: payload.amountPerAccount,
-        lots: payload.lots,
-        appliedDate: payload.appliedDate || today,
-        allotmentDate: payload.allotmentDate,
-        refundDate: payload.refundDate,
-        status: 'applied',
-        notes: payload.notes
-      };
-
-      createdApps.push(newApp);
-      this.state.applications.unshift(newApp);
+    const response = await fetch(`${API_URL}/ipo/applications`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to submit IPO application');
     }
 
-    // Save last used lots & amount
-    this.state.lastParams = {
-      lots: payload.lots,
-      amount: payload.amountPerAccount
-    };
+    const savedList: IpoApplication[] = Array.isArray(json.data)
+      ? json.data.map((a: any) => ({
+          ...a,
+          id: a._id || a.id
+        }))
+      : [];
 
+    for (const app of savedList) {
+      this.state.applications.unshift(app);
+    }
     this.saveState(this.state);
+    this.notifyBalancesUpdated();
+    return savedList;
+  }
 
-    try {
-      await fetch(`${API_URL}/ipo/applications`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(payload)
-      });
-    } catch (err) {
-      console.warn('Backend IPO applications save unavailable, saved to local state', err);
+  public async updateApplicationLots(applicationId: string, lots: number): Promise<IpoApplication> {
+    const response = await fetch(`${API_URL}/ipo/applications/${applicationId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ lots })
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to update application lots');
     }
+    const srv = json.data;
+    this.notifyBalancesUpdated();
+    return { ...srv, id: srv._id || srv.id };
+  }
 
-    return createdApps;
+  public async deleteApplication(applicationId: string): Promise<void> {
+    const response = await fetch(`${API_URL}/ipo/applications/${applicationId}`, {
+      method: 'DELETE',
+      credentials: 'include'
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to delete application');
+    }
+    this.state.applications = this.state.applications.filter((a) => a.id !== applicationId);
+    this.saveState(this.state);
+    this.notifyBalancesUpdated();
   }
 
   /**
@@ -594,25 +610,37 @@ class IpoService {
    * Bulk update results for multiple accounts under an IPO
    */
   public async updateResult(
-    updates: { applicationId: string; status: 'allotted' | 'not_allotted' }[]
-  ): Promise<IpoApplication[]> {
-    try {
-      await fetch(`${API_URL}/ipo/applications/update-results`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ updates })
-      });
-    } catch (err) {
-      console.warn('Backend update-results failed, running local state arithmetic', err);
+    updates: { applicationId: string; allottedLots?: number; status?: 'allotted' | 'not_allotted' }[]
+  ): Promise<{
+    results: any[];
+    summary: { updated: number; skipped: number; totalDeducted: number; totalReleased: number };
+  }> {
+    const response = await fetch(`${API_URL}/ipo/applications/update-results`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ updates })
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to update IPO results');
     }
 
-    const updated: IpoApplication[] = [];
-    for (const item of updates) {
-      const res = await this.updateApplicationStatus(item.applicationId, item.status);
-      updated.push(res);
+    const data = json.data;
+    this.notifyBalancesUpdated();
+    if (Array.isArray(data)) {
+      return {
+        results: data,
+        summary: {
+          updated: data.length,
+          skipped: 0,
+          totalDeducted: 0,
+          totalReleased: 0
+        }
+      };
     }
-    return updated;
+
+    return data;
   }
 
   // --- RECONCILIATION & BALANCE VERIFICATION ---
@@ -654,6 +682,7 @@ class IpoService {
       this.state.accounts.push(updatedAcc);
     }
     this.saveState(this.state);
+    this.notifyBalancesUpdated();
 
     return {
       account: updatedAcc,
@@ -665,28 +694,24 @@ class IpoService {
   // --- DASHBOARD & SUMMARY HELPERS ---
 
   public async getSummaryStats(): Promise<IpoSummaryStats> {
-    const accounts = await this.getAccounts();
-    const totalBalance = accounts.reduce((sum, a) => sum + a.balance, 0);
-    const totalBlocked = accounts.reduce((sum, a) => sum + a.blockedAmount, 0);
-    const totalFree = totalBalance - totalBlocked;
-
-    const activeApplications = this.state.applications.filter((a) => a.status === 'applied');
-    const needsActionApps = await this.getNeedsActionApplications();
-
-    // Accounts verified in the last 24 hours
-    const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
-    const verifiedToday = accounts.filter(
-      (a) => a.lastVerifiedAt && new Date(a.lastVerifiedAt).getTime() > oneDayAgo
-    ).length;
-
+    const response = await fetch(`${API_URL}/ipo/accounts/summary`, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include'
+    });
+    if (!response.ok) {
+      throw new Error('Failed to load account summary');
+    }
+    const json = await response.json();
+    const s = json.data || {};
     return {
-      totalBalance,
-      totalBlocked,
-      totalFree,
-      activeApplicationsCount: activeApplications.length,
-      needsActionCount: needsActionApps.length,
-      totalAccounts: accounts.length,
-      verifiedTodayCount: verifiedToday
+      totalBalance: Number(s.totalBalance) || 0,
+      totalBlocked: Number(s.totalBlocked) || 0,
+      totalFree: Number(s.totalFree) || 0,
+      activeApplicationsCount: Number(s.activeApplicationsCount) || 0,
+      needsActionCount: Number(s.needsActionCount) || 0,
+      totalAccounts: Number(s.totalAccounts) || 0,
+      verifiedTodayCount: Number(s.verifiedTodayCount) || 0
     };
   }
 
@@ -694,6 +719,71 @@ class IpoService {
    * "Needs Action" list: IPO applications where result date (allotment date) or refund date
    * is today or has passed and status is still 'applied'.
    */
+  public async getApplicationSections(): Promise<{
+    applied: ApplicationSectionGroup[];
+    allotted: ApplicationSectionGroup[];
+    notAllotted: ApplicationSectionGroup[];
+  }> {
+    try {
+      const response = await fetch(`${API_URL}/ipo/applications/sections`, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include'
+      });
+      if (response.ok) {
+        const json = await response.json();
+        if (
+          json.data &&
+          Array.isArray(json.data.applied) &&
+          Array.isArray(json.data.notAllotted)
+        ) {
+          return {
+            applied: json.data.applied,
+            allotted: Array.isArray(json.data.allotted) ? json.data.allotted : [],
+            notAllotted: json.data.notAllotted
+          };
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to fetch application sections from backend', err);
+    }
+
+    const allApps = await this.getApplications('all');
+    const accountsMap = new Map(this.state.accounts.map((a) => [a.id, a]));
+    const groupByCompany = (list: IpoApplication[]): ApplicationSectionGroup[] => {
+      const map = new Map<string, ApplicationSectionGroup>();
+      for (const app of list) {
+        const companyName = app.ipoName || 'IPO';
+        if (!map.has(companyName)) {
+          map.set(companyName, {
+            companyName,
+            date: app.appliedDate || app.resultDate || app.allotmentDate || '',
+            totalLots: 0,
+            accounts: []
+          });
+        }
+        const g = map.get(companyName)!;
+        const acc = accountsMap.get(app.accountId);
+        g.totalLots += Number(app.lots) || 0;
+        g.accounts.push({
+          id: app.id,
+          accountNickname: (app as any).accountNickname || acc?.nickname || 'Account',
+          brokerName: (app as any).brokerName || acc?.brokerName || 'Broker',
+          lots: Number(app.lots) || 1,
+          amountBlocked: Number(app.amountBlocked) || 0,
+          status: app.status
+        });
+      }
+      return Array.from(map.values());
+    };
+
+    return {
+      applied: groupByCompany(allApps.filter((a) => a.status === 'applied')),
+      allotted: groupByCompany(allApps.filter((a) => a.status === 'allotted' || a.status === 'partly_allotted')),
+      notAllotted: groupByCompany(allApps.filter((a) => a.status === 'not_allotted'))
+    };
+  }
+
   public async getNeedsActionApplications(): Promise<(IpoApplication & { accountNickname: string; brokerName: string })[]> {
     try {
       const response = await fetch(`${API_URL}/ipo/applications/needs-action`, {

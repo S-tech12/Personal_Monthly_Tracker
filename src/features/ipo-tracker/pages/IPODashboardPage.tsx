@@ -181,11 +181,13 @@ export const IPODashboardPage: React.FC = () => {
   };
 
   const handleOpenResultForApp = async (app: IpoApplication) => {
-    const groups = await ipoService.getGroupedApplications();
+    const groups = await ipoService.getGroupedApplications('applied');
     const match = groups.find((g) => g.ipoName === app.ipoName);
     if (match) {
       setSelectedGroupForResult(match);
       setIsQuickResultOpen(true);
+    } else {
+      toast.error(`No pending applications found for ${app.ipoName}.`);
     }
   };
 
@@ -194,12 +196,12 @@ export const IPODashboardPage: React.FC = () => {
       await handleOpenResultForApp(needsActionApps[0]);
       return;
     }
-    const groups = await ipoService.getGroupedApplications();
+    const groups = await ipoService.getGroupedApplications('applied');
     if (groups.length > 0) {
       setSelectedGroupForResult(groups[0]);
       setIsQuickResultOpen(true);
     } else {
-      toast.error('No IPO applications available to update.');
+      toast.error('No pending IPO applications to update.');
     }
   };
 
@@ -768,94 +770,25 @@ export const IPODashboardPage: React.FC = () => {
           </div>
         )}
 
-        {/* ─── TAB 3: MY IPOS / HOLDINGS ─── */}
+        {/* ─── TAB 3: MY IPOS (Pending Result Only) ─── */}
         {activeTab === 'my-ipos' && (
           <div className="ipo-tab-stack">
-            {needsActionApps.length > 0 && (
-              <section className="ipo-panel">
-                <button
-                  type="button"
-                  className="ipo-accordion-trigger"
-                  onClick={() => toggleAccordion('myIposNeedsAction')}
-                  aria-expanded={accordions.myIposNeedsAction}
-                >
-                  <div className="ipo-accordion-title-wrap">
-                    <span className="material-symbols-outlined" style={{ color: 'var(--color-error)' }}>
-                      notification_important
-                    </span>
-                    <span>Results Pending Update ({needsActionApps.length})</span>
-                  </div>
-                  <span className="material-symbols-outlined">
-                    {accordions.myIposNeedsAction ? 'expand_less' : 'expand_more'}
-                  </span>
-                </button>
-
-                {accordions.myIposNeedsAction && (
-                  <div className="ipo-accordion-body">
-                    <div className="ipo-panel-header" style={{ marginBottom: '8px' }}>
-                      <span className="ipo-panel-sub">Select accounts with checkboxes to mark allotted or refunded.</span>
-                      <Button type="button" variant="primary" onClick={handleOpenBulkResults}>
-                        Update Results
-                      </Button>
-                    </div>
-                    <Table
-                      data={needsActionApps}
-                      keyExtractor={(app) => `my-na-${app.id}`}
-                      mobileMode="cards"
-                      columns={[
-                        {
-                          key: 'ipoName',
-                          header: 'IPO',
-                          priority: 'primary',
-                          render: (app) => <span className="ipo-row-primary">{app.ipoName}</span>
-                        },
-                        {
-                          key: 'amountBlocked',
-                          header: 'Blocked',
-                          align: 'right',
-                          numeric: true,
-                          priority: 'primary',
-                          render: (app) => <span style={{ fontWeight: 700 }}>{formatRupees(app.amountBlocked)}</span>
-                        },
-                        {
-                          key: 'account',
-                          header: 'Account',
-                          render: (app) => `${app.accountNickname} (${app.brokerName})`
-                        },
-                        {
-                          key: 'resultDate',
-                          header: 'Result Date',
-                          render: (app) => getRelativeDateLabel(app.resultDate || app.allotmentDate)
-                        },
-                        {
-                          key: 'actions',
-                          header: '',
-                          isActions: true,
-                          align: 'right',
-                          render: (app) => (
-                            <button
-                              type="button"
-                              className="ipo-btn-secondary"
-                              onClick={() => handleOpenResultForApp(app)}
-                            >
-                              Update Result
-                            </button>
-                          )
-                        }
-                      ]}
-                    />
-                  </div>
-                )}
-              </section>
-            )}
-
             <section className="ipo-panel">
               <div className="ipo-panel-header">
                 <div>
-                  <h2 className="ipo-panel-title">Active IPO Applications ({appliedApps.length})</h2>
-                  <p className="ipo-panel-sub">Manage applied IPOs and update allotment results.</p>
+                  <h2 className="ipo-panel-title">Pending Result IPOs ({appliedApps.length})</h2>
+                  <p className="ipo-panel-sub">Currently applied IPOs awaiting allotment result.</p>
                 </div>
                 <div className="ipo-panel-actions">
+                  {needsActionApps.length > 0 && (
+                    <button
+                      type="button"
+                      className="ipo-btn-secondary"
+                      onClick={handleOpenBulkResults}
+                    >
+                      Update Results
+                    </button>
+                  )}
                   <Button
                     type="button"
                     variant="primary"
@@ -869,20 +802,17 @@ export const IPODashboardPage: React.FC = () => {
 
               {appliedApps.length === 0 ? (
                 <div className="ipo-empty-inline">
-                  <span>No active IPO applications yet.</span>
-                  <Button type="button" variant="primary" onClick={() => setIsAddApplicationOpen(true)}>
-                    Add Application
-                  </Button>
+                  <span>No applied IPOs with pending results.</span>
                 </div>
               ) : (
                 <Table
                   data={appliedApps}
-                  keyExtractor={(app) => app.id}
+                  keyExtractor={(app) => `my-pending-${app.id}`}
                   mobileMode="cards"
                   columns={[
                     {
                       key: 'ipoName',
-                      header: 'IPO & Account',
+                      header: 'Company',
                       priority: 'primary',
                       render: (app) => {
                         const acc = accounts.find((a) => a.id === app.accountId);
@@ -890,7 +820,7 @@ export const IPODashboardPage: React.FC = () => {
                           <div>
                             <div className="ipo-row-primary">{app.ipoName}</div>
                             <div className="ipo-row-sub">
-                              {acc?.nickname || 'Account'} • {acc?.brokerName || 'Broker'}
+                              {acc?.nickname || 'Account'} ({acc?.brokerName || 'Broker'})
                             </div>
                           </div>
                         );
@@ -907,24 +837,12 @@ export const IPODashboardPage: React.FC = () => {
                     {
                       key: 'lots',
                       header: 'Lots',
-                      render: (app) => `${app.lots} Lot${app.lots > 1 ? 's' : ''}`
+                      render: (app) => `${app.lots} Lot${app.lots === 1 ? '' : 's'}`
                     },
                     {
-                      key: 'dates',
-                      header: 'Applied / Result',
-                      render: (app) => (
-                        <div>
-                          <div>{formatShortDate(app.appliedDate)}</div>
-                          <div className="ipo-row-sub">
-                            Result: {formatShortDate(app.resultDate || app.allotmentDate)}
-                          </div>
-                        </div>
-                      )
-                    },
-                    {
-                      key: 'status',
-                      header: 'Status',
-                      render: () => <span className="applied-status-badge">Applied</span>
+                      key: 'resultDate',
+                      header: 'Result Date',
+                      render: (app) => getRelativeDateLabel(app.resultDate || app.allotmentDate)
                     },
                     {
                       key: 'actions',
@@ -932,16 +850,13 @@ export const IPODashboardPage: React.FC = () => {
                       isActions: true,
                       align: 'right',
                       render: (app) => (
-                        <RowActionsMenu
-                          ariaLabel={`Actions for ${app.ipoName}`}
-                          items={[
-                            {
-                              label: 'Update Result',
-                              icon: 'how_to_reg',
-                              onClick: () => handleOpenResultForApp(app)
-                            }
-                          ]}
-                        />
+                        <button
+                          type="button"
+                          className="ipo-btn-secondary"
+                          onClick={() => handleOpenResultForApp(app)}
+                        >
+                          Update Result
+                        </button>
                       )
                     }
                   ]}
