@@ -23,6 +23,11 @@ export interface Expense {
   _id: string;
   title: string;
   category: string;
+  categoryId?: string | null;
+  categoryArchived?: boolean;
+  subcategoryId?: string | null;
+  subcategory?: string | null;
+  subcategoryArchived?: boolean;
   amount: number;
   currency: string;
   expenseDateTime: string;
