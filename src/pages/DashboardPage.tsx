@@ -528,6 +528,21 @@ export const DashboardPage: React.FC = () => {
       }
     },
     {
+      key: 'subcategory',
+      header: 'Subcategory',
+      render: (expense) => {
+        if (!expense.subcategory) return <span style={{ color: 'var(--color-on-surface-muted)' }}>-</span>;
+        return (
+          <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>
+            {expense.subcategory}
+            {expense.subcategoryArchived && (
+              <span style={{ marginLeft: '4px', fontSize: '0.72rem', color: 'var(--color-warning)' }}>(archived)</span>
+            )}
+          </span>
+        );
+      }
+    },
+    {
       key: 'amount',
       header: 'Amount',
       render: (expense) => {
@@ -1009,7 +1024,12 @@ export const DashboardPage: React.FC = () => {
                         </div>
                         <div style={{ minWidth: 0 }}>
                           <p className="mobile-expense-title">{expense.title || expense.category}</p>
-                          <span className="mobile-expense-cat">{expense.category}</span>
+                          <span className="mobile-expense-cat">
+                            {expense.category}{expense.categoryArchived ? ' (archived)' : ''}
+                            {expense.subcategory
+                              ? ` > ${expense.subcategory}${expense.subcategoryArchived ? ' (archived)' : ''}`
+                              : ''}
+                          </span>
                         </div>
                       </div>
                       <span className="mobile-expense-amount">
@@ -1148,6 +1168,9 @@ export const DashboardPage: React.FC = () => {
             ? {
                 title: editingExpense.title,
                 category: editingExpense.category,
+                categoryId: editingExpense.categoryId ?? null,
+                subcategoryId: editingExpense.subcategoryId ?? null,
+                subcategory: editingExpense.subcategory ?? null,
                 amount: editingExpense.amount,
                 currency: editingExpense.currency,
                 type: editingExpense.type || 'Debit',

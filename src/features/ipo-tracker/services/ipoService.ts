@@ -1188,6 +1188,157 @@ class IpoService {
     link.remove();
     URL.revokeObjectURL(url);
   }
+
+  // --- COMPANY REPORT & PRICE HISTORY ---
+
+  public async upsertCompanyPrice(payload: {
+    company: string;
+    date: string;
+    price: number;
+  }): Promise<any> {
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/prices`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to save closing price');
+    }
+    return json.data;
+  }
+
+  public async getCompaniesSummaryReport(params?: {
+    accountId?: string;
+    combine?: boolean;
+  }): Promise<any[]> {
+    const qs = new URLSearchParams();
+    if (params?.accountId) qs.set('accountId', params.accountId);
+    if (params?.combine) qs.set('combine', 'true');
+    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/company-report/summary${queryStr}`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to load companies summary');
+    }
+    return json.data?.companies || [];
+  }
+
+  public async getCompanyMonthReport(params: {
+    company: string;
+    accountIds?: string[];
+    from?: string;
+    to?: string;
+  }): Promise<any> {
+    const qs = new URLSearchParams({ company: params.company });
+    if (params.accountIds?.length) qs.set('accountIds', params.accountIds.join(','));
+    if (params.from) qs.set('from', params.from);
+    if (params.to) qs.set('to', params.to);
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/company-report/monthly?${qs.toString()}`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to load company month-wise report');
+    }
+    return json.data;
+  }
+
+  public async getCompanyDateReport(params: {
+    company: string;
+    accountIds?: string[];
+    from?: string;
+    to?: string;
+    onlyWithPrice?: boolean;
+    page?: number;
+    limit?: number;
+    includeAll?: boolean;
+  }): Promise<any> {
+    const qs = new URLSearchParams({ company: params.company });
+    if (params.accountIds?.length) qs.set('accountIds', params.accountIds.join(','));
+    if (params.from) qs.set('from', params.from);
+    if (params.to) qs.set('to', params.to);
+    if (params.onlyWithPrice) qs.set('onlyWithPrice', 'true');
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    if (params.includeAll) qs.set('includeAll', 'true');
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/company-report/daily?${qs.toString()}`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to load company date-wise report');
+    }
+    return json.data;
+  }
+
+  public async downloadCompanyReportPdf(params: {
+    company: string;
+    accountIds?: string[];
+    monthFrom?: string;
+    monthTo?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    onlyWithPrice?: boolean;
+  }): Promise<void> {
+    const qs = new URLSearchParams({ company: params.company });
+    if (params.accountIds?.length) qs.set('accountIds', params.accountIds.join(','));
+    if (params.monthFrom) qs.set('monthFrom', params.monthFrom);
+    if (params.monthTo) qs.set('monthTo', params.monthTo);
+    if (params.dateFrom) qs.set('dateFrom', params.dateFrom);
+    if (params.dateTo) qs.set('dateTo', params.dateTo);
+    if (params.onlyWithPrice) qs.set('onlyWithPrice', 'true');
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/company-report/pdf?${qs.toString()}`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    if (!response.ok) {
+      const json = await response.json().catch(() => ({}));
+      throw new Error(json.message || 'Failed to download Company Report PDF');
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const disp = response.headers.get('Content-Disposition') || '';
+    const match = disp.match(/filename="([^"]+)"/i);
+    const safeName = params.company.replace(/[^a-zA-Z0-9_-]/g, '_');
+    link.download = match ? match[1] : `Company_Report_${safeName}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  public async emailCompanyReport(payload: {
+    company: string;
+    accountIds?: string[];
+    monthFrom?: string;
+    monthTo?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    onlyWithPrice?: boolean;
+    recipients: string[];
+    message?: string;
+  }): Promise<{ message: string }> {
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/company-report/email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to email Company Report');
+    }
+    return { message: json.message || 'Company Report sent!' };
+  }
 }
 
 export const ipoService = new IpoService();

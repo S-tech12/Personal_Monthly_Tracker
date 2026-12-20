@@ -15,6 +15,7 @@ export const ROUTES = {
   BUDGETS: '/budgets',
   NOTIFICATIONS: '/notifications',
   SETTINGS: '/settings',
+  CATEGORIES: '/categories',
   SIGNUP: '/signup',
   HISTORY: '/history',
   PROFILE: '/profile'

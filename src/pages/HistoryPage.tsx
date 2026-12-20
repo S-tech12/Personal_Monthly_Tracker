@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useExpenseHistory } from '../hooks/useExpenseHistory';
 import { Header } from '../components/common/Header';
 import { BottomNav } from '../components/common/BottomNav';
@@ -16,6 +17,8 @@ import type { ExtractedTransaction } from '../components/dashboard/ConfirmTransa
 import { expenseService } from '../services/expenseService';
 import { getCurrencyIcon } from '../utils/formatCurrency';
 import { getCategoryColor } from '../constants/categoryColors';
+import { categoryService } from '../services/categoryService';
+import type { CategoryItem } from '../types/category.types';
 import toast from 'react-hot-toast';
 import '../styles/pages/HistoryPage.css';
 
@@ -29,6 +32,22 @@ export const HistoryPage: React.FC = () => {
     refetch
   } = useExpenseHistory();
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [userCategories, setUserCategories] = useState<CategoryItem[]>([]);
+  const [filterCategoryId, setFilterCategoryId] = useState(() => searchParams.get('categoryId') || '');
+  const [filterSubcategoryId, setFilterSubcategoryId] = useState(() => searchParams.get('subcategoryId') || '');
+
+  useEffect(() => {
+    categoryService.getCategories({ includeArchived: true }).then(setUserCategories).catch(() => {});
+  }, []);
+
+  const filteredExpenses = expenses.filter((exp) => {
+    if (filterCategoryId && exp.categoryId !== filterCategoryId) return false;
+    if (filterSubcategoryId && exp.subcategoryId !== filterSubcategoryId) return false;
+    return true;
+  });
+
+  const selectedFilterCat = userCategories.find((c) => c.id === filterCategoryId);
 
   // Voice Modals State
   const [isVoiceInputModalOpen, setIsVoiceInputModalOpen] = useState(false);
@@ -182,9 +201,59 @@ export const HistoryPage: React.FC = () => {
           />
         </div>
 
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1rem' }}>
+          <select
+            className="sheet-input"
+            aria-label="Filter by category"
+            value={filterCategoryId}
+            onChange={(e) => {
+              const nextCat = e.target.value;
+              setFilterCategoryId(nextCat);
+              setFilterSubcategoryId('');
+              const next = new URLSearchParams(searchParams);
+              if (nextCat) next.set('categoryId', nextCat);
+              else next.delete('categoryId');
+              next.delete('subcategoryId');
+              setSearchParams(next, { replace: true });
+            }}
+            style={{ flex: '1 1 160px', minHeight: '42px', maxWidth: '240px' }}
+          >
+            <option value="">All Categories</option>
+            {userCategories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}{c.isArchived ? ' (archived)' : ''}
+              </option>
+            ))}
+          </select>
+
+          {selectedFilterCat && selectedFilterCat.subcategories.length > 0 && (
+            <select
+              className="sheet-input"
+              aria-label="Filter by subcategory"
+              value={filterSubcategoryId}
+              onChange={(e) => {
+                const nextSub = e.target.value;
+                setFilterSubcategoryId(nextSub);
+                const next = new URLSearchParams(searchParams);
+                if (nextSub) next.set('subcategoryId', nextSub);
+                else next.delete('subcategoryId');
+                setSearchParams(next, { replace: true });
+              }}
+              style={{ flex: '1 1 160px', minHeight: '42px', maxWidth: '240px' }}
+            >
+              <option value="">All Subcategories</option>
+              {selectedFilterCat.subcategories.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}{s.isArchived ? ' (archived)' : ''}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
         {/* Expenses List */}
         <div className="history-list-wrapper">
-          {expenses.length > 0 ? (
+          {filteredExpenses.length > 0 ? (
             <div className="history-day-card">
               <div className="daily-group-header">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -199,13 +268,18 @@ export const HistoryPage: React.FC = () => {
               </div>
               
               <div className="daily-group-list">
-                {expenses.map((expense) => {
+                {filteredExpenses.map((expense) => {
                   const dateObj = new Date(expense.expenseDateTime);
                   const timeString = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                   
                   const avatarName = expense.addedBy 
                     ? (expense.addedBy.id === user?.id ? 'You' : expense.addedBy.name) 
                     : undefined;
+                  const catText = `${expense.category}${expense.categoryArchived ? ' (archived)' : ''}`;
+                  const subText = expense.subcategory
+                    ? `${expense.subcategory}${expense.subcategoryArchived ? ' (archived)' : ''}`
+                    : null;
+                  const catLabel = subText ? `${catText} > ${subText}` : catText;
                     
                   return (
                     <ListItem
@@ -213,7 +287,7 @@ export const HistoryPage: React.FC = () => {
                       icon={getCategoryIcon(expense.category)}
                       iconColor={getCategoryColor(expense.category)}
                       title={expense.title || expense.category}
-                      subtitle={`${expense.category} • ${timeString}`}
+                      subtitle={`${catLabel} • ${timeString}`}
                       avatarUrl={expense.addedBy?.profilePictureUrl}
                       avatarName={avatarName}
                       trailing={

@@ -5,12 +5,20 @@ import { formatAmountWithCurrency, getCurrencyIcon } from '../../utils/formatCur
 import { getCategoryColor } from '../../constants/categoryColors';
 import { ipoService } from '../../features/ipo-tracker/services/ipoService';
 import type { AccountWithDerived } from '../../features/ipo-tracker/types/ipo.types';
+import { categoryService } from '../../services/categoryService';
+import type { CategoryItem, SubcategoryItem } from '../../types/category.types';
+import { CategoryModal } from '../categories/CategoryModal';
+import { isSharedModalOpen } from '../common/Modal';
 import { getTodayIstDateString } from '../../utils/dateIst';
+import toast from 'react-hot-toast';
 import '../../styles/components/VoiceModals.css';
 
 export interface ExtractedTransaction {
   title: string;
   category: string;
+  categoryId?: string | null;
+  subcategoryId?: string | null;
+  subcategory?: string | null;
   amount: number;
   currency: string;
   type?: 'Debit' | 'Credit';
@@ -75,6 +83,52 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
   const [editedDate, setEditedDate] = useState<string>(() => getTodayIstDateString());
   const todayIst = getTodayIstDateString();
 
+  // User-managed Categories & Subcategories
+  const [userCategories, setUserCategories] = useState<CategoryItem[]>([]);
+  const [editedCategoryId, setEditedCategoryId] = useState<string>('');
+  const [editedSubcategoryId, setEditedSubcategoryId] = useState<string>('');
+  const [quickAddModalOpen, setQuickAddModalOpen] = useState(false);
+  const [quickAddMode, setQuickAddMode] = useState<'category' | 'subcategory'>('category');
+
+  const loadUserCategories = async () => {
+    try {
+      const list = await categoryService.getCategories({ includeArchived: true });
+      setUserCategories(list);
+      return list;
+    } catch {
+      return [];
+    }
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    loadUserCategories().then((cats) => {
+      if (transaction?.categoryId) {
+        setEditedCategoryId(transaction.categoryId);
+        setEditedSubcategoryId(transaction.subcategoryId || '');
+      } else if (transaction?.category && cats.length > 0) {
+        const match = cats.find(
+          (c) => !c.isArchived && c.name.toLowerCase() === transaction.category.toLowerCase()
+        );
+        if (match) {
+          setEditedCategoryId(match.id);
+          if (transaction.subcategory) {
+            const subMatch = match.subcategories.find(
+              (s) => !s.isArchived && s.name.toLowerCase() === transaction.subcategory!.toLowerCase()
+            );
+            setEditedSubcategoryId(subMatch?.id || '');
+          } else {
+            setEditedSubcategoryId('');
+          }
+        }
+      } else if (cats.length > 0) {
+        const firstActive = cats.find((c) => !c.isArchived);
+        setEditedCategoryId(firstActive?.id || '');
+        setEditedSubcategoryId('');
+      }
+    });
+  }, [isOpen, transaction]);
+
   useEffect(() => {
     if (!isOpen || !isManualEntry) return;
     setSelectedIpoAccountId(transaction?.ipoAccountId || '');
@@ -117,6 +171,7 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isSharedModalOpen()) return;
       if ((e.key === 'Escape' || (e.altKey && e.key.toLowerCase() === 'x')) && !isSaving && !showSuccessCheck) {
         e.preventDefault();
         onClose();
@@ -144,7 +199,9 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
+      if (!isSharedModalOpen()) {
+        document.body.style.overflow = '';
+      }
     };
   }, [isOpen, isSaving, showSuccessCheck, onClose]);
 
@@ -217,9 +274,21 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
       return;
     }
     try {
+      const selectedCatObj = userCategories.find((c) => c.id === editedCategoryId);
+      const selectedSubObj = selectedCatObj?.subcategories.find((s) => s.id === editedSubcategoryId);
+      const resolvedCategoryName =
+        editedType === 'Debit' && selectedCatObj ? selectedCatObj.name : editedCategory;
+
       const finalTransaction = isMultiple ? editedTransactions : {
         title: editedTitle.trim(),
-        category: editedCategory,
+        category: resolvedCategoryName,
+        ...(editedType === 'Debit'
+          ? {
+              categoryId: editedCategoryId || null,
+              subcategoryId: editedSubcategoryId || null,
+              subcategory: selectedSubObj ? selectedSubObj.name : null
+            }
+          : {}),
         amount: numAmount,
         currency: currentCurrency,
         type: editedType,
@@ -248,7 +317,8 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
   };
 
   return createPortal(
-    <AnimatePresence>
+    <>
+      <AnimatePresence>
       <div
         className="voice-modal-backdrop"
         onClick={(e) => {
@@ -443,25 +513,130 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
                     </div>
 
                     {/* Category Dropdown */}
-                    <div className="form-group-field">
-                      <label htmlFor="confirm-edit-category" className="form-field-label">
-                        Category *
-                      </label>
-                      <select
-                        id="confirm-edit-category"
-                        ref={categorySelectRef}
-                        className="form-field-select"
-                        value={editedCategory}
-                        onChange={(e) => setEditedCategory(e.target.value)}
-                        onKeyDown={(event) => moveToNextField(event, titleInputRef)}
-                      >
-                        {categoryOptions.map((cat) => (
-                          <option key={cat} value={cat}>
-                            {cat}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    {editedType === 'Credit' ? (
+                      <div className="form-group-field">
+                        <label htmlFor="confirm-edit-category" className="form-field-label">
+                          Category *
+                        </label>
+                        <select
+                          id="confirm-edit-category"
+                          ref={categorySelectRef}
+                          className="form-field-select"
+                          value={editedCategory}
+                          onChange={(e) => setEditedCategory(e.target.value)}
+                          onKeyDown={(event) => moveToNextField(event, titleInputRef)}
+                        >
+                          {categoryOptions.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {cat}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="form-group-field">
+                          <label htmlFor="confirm-edit-category" className="form-field-label">
+                            Category *
+                          </label>
+                          <select
+                            id="confirm-edit-category"
+                            ref={categorySelectRef}
+                            className="form-field-select"
+                            value={editedCategoryId}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === '__add_category__') {
+                                setQuickAddMode('category');
+                                setQuickAddModalOpen(true);
+                                return;
+                              }
+                              setEditedCategoryId(val);
+                              setEditedSubcategoryId('');
+                              const picked = userCategories.find((c) => c.id === val);
+                              if (picked) setEditedCategory(picked.name);
+                            }}
+                            onKeyDown={(event) => moveToNextField(event, titleInputRef)}
+                          >
+                            <option value="">— Select category —</option>
+                            {userCategories
+                              .filter((c) => !c.isArchived || c.id === transaction?.categoryId)
+                              .map((cat) => (
+                                <option key={cat.id} value={cat.id}>
+                                  {cat.name}{cat.isArchived ? ' (archived)' : ''}
+                                </option>
+                              ))}
+                            <option disabled value="__sep_cat__">──────────</option>
+                            <option value="__add_category__">+ Add new category</option>
+                          </select>
+                        </div>
+
+                        <div className="form-group-field">
+                          <label htmlFor="confirm-edit-subcategory" className="form-field-label">
+                            Subcategory (optional)
+                          </label>
+                          {(() => {
+                            const activeParent = userCategories.find((c) => c.id === editedCategoryId);
+                            const visibleSubs = (activeParent?.subcategories || []).filter(
+                              (s) => !s.isArchived || s.id === transaction?.subcategoryId
+                            );
+                            return (
+                              <>
+                                <select
+                                  id="confirm-edit-subcategory"
+                                  className="form-field-select"
+                                  value={editedSubcategoryId}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    if (val === '__add_subcategory__') {
+                                      if (!editedCategoryId) {
+                                        toast.error('Select a category first');
+                                        return;
+                                      }
+                                      setQuickAddMode('subcategory');
+                                      setQuickAddModalOpen(true);
+                                      return;
+                                    }
+                                    setEditedSubcategoryId(val);
+                                  }}
+                                >
+                                  <option value="">None</option>
+                                  {visibleSubs.map((sub) => (
+                                    <option key={sub.id} value={sub.id}>
+                                      {sub.name}{sub.isArchived ? ' (archived)' : ''}
+                                    </option>
+                                  ))}
+                                  <option disabled value="__sep_sub__">──────────</option>
+                                  <option value="__add_subcategory__">+ Add new subcategory</option>
+                                </select>
+                                {editedCategoryId && visibleSubs.length === 0 && (
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px', fontSize: '0.8rem', color: 'var(--color-on-surface-variant)' }}>
+                                    <span>No subcategories yet</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setQuickAddMode('subcategory');
+                                        setQuickAddModalOpen(true);
+                                      }}
+                                      style={{
+                                        background: 'none',
+                                        border: 'none',
+                                        padding: 0,
+                                        color: 'var(--color-primary)',
+                                        fontWeight: 700,
+                                        cursor: 'pointer'
+                                      }}
+                                    >
+                                      + Add subcategory
+                                    </button>
+                                  </div>
+                                )}
+                              </>
+                            );
+                          })()}
+                        </div>
+                      </>
+                    )}
 
                     {/* Description Text Input */}
                     <div className="form-group-field">
@@ -582,7 +757,44 @@ export const ConfirmTransactionModal: React.FC<ConfirmTransactionModalProps> = (
           )}
         </motion.div>
       </div>
-    </AnimatePresence>,
+      </AnimatePresence>
+      <CategoryModal
+        isOpen={quickAddModalOpen}
+        onClose={() => setQuickAddModalOpen(false)}
+        mode={quickAddMode}
+        parentCategory={userCategories.find((c) => c.id === editedCategoryId) || null}
+        onSaved={async (saved) => {
+          await loadUserCategories();
+          if (quickAddMode === 'category') {
+            setEditedCategoryId(saved.id);
+            setEditedSubcategoryId('');
+            setEditedCategory(saved.name);
+          } else {
+            setEditedSubcategoryId((saved as SubcategoryItem).id);
+          }
+        }}
+        onSelectExisting={(existingName) => {
+          if (quickAddMode === 'category') {
+            const match = userCategories.find(
+              (c) => !c.isArchived && c.name.toLowerCase() === existingName.toLowerCase()
+            );
+            if (match) {
+              setEditedCategoryId(match.id);
+              setEditedSubcategoryId('');
+              setEditedCategory(match.name);
+            }
+          } else {
+            const parent = userCategories.find((c) => c.id === editedCategoryId);
+            const subMatch = parent?.subcategories.find(
+              (s) => !s.isArchived && s.name.toLowerCase() === existingName.toLowerCase()
+            );
+            if (subMatch) {
+              setEditedSubcategoryId(subMatch.id);
+            }
+          }
+        }}
+      />
+    </>,
     document.body
   );
 };

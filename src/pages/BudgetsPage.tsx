@@ -13,19 +13,10 @@ import { BackToTop } from '../components/layout/BackToTop';
 import { MAIN_NAV_ITEMS } from '../constants/navigation';
 import { Loader } from '../components/common/Loader';
 import { formatAmountWithCurrency } from '../utils/formatCurrency';
+import { categoryService } from '../services/categoryService';
+import type { CategoryItem } from '../types/category.types';
+import { CategoryModal } from '../components/categories/CategoryModal';
 import '../styles/pages/BudgetsPage.css';
-
-const CATEGORY_OPTIONS = [
-  { label: 'Select a category...', value: '' },
-  { label: 'Food', value: 'Food' },
-  { label: 'Transport', value: 'Transport' },
-  { label: 'Rent', value: 'Rent' },
-  { label: 'Shopping', value: 'Shopping' },
-  { label: 'Entertainment', value: 'Entertainment' },
-  { label: 'Bills', value: 'Bills' },
-  { label: 'Health', value: 'Health' },
-  { label: 'Other', value: 'Other' },
-];
 
 export const BudgetsPage: React.FC = () => {
   const {
@@ -44,6 +35,22 @@ export const BudgetsPage: React.FC = () => {
   const [editingCategory, setEditingCategory] = useState<string>('');
   const [categoryName, setCategoryName] = useState('');
   const [categoryLimit, setCategoryLimit] = useState('');
+  const [userCategories, setUserCategories] = useState<CategoryItem[]>([]);
+  const [isQuickAddCatOpen, setIsQuickAddCatOpen] = useState(false);
+
+  const loadUserCategories = () => {
+    categoryService.getCategories().then(setUserCategories).catch(() => {});
+  };
+
+  React.useEffect(() => {
+    loadUserCategories();
+  }, []);
+
+  const dynamicCategoryOptions = [
+    { label: 'Select a category...', value: '' },
+    ...userCategories.map((c) => ({ label: c.name, value: c.name })),
+    ...(!editingCategory ? [{ label: '+ Add new category', value: '__add_category__' }] : [])
+  ];
 
   const [isOverallModalOpen, setIsOverallModalOpen] = useState(false);
   const [overallCurrency, setOverallCurrency] = useState('');
@@ -369,9 +376,15 @@ export const BudgetsPage: React.FC = () => {
           <div className="form-group">
             <label className="form-label">Category</label>
             <Select 
-              options={CATEGORY_OPTIONS}
+              options={dynamicCategoryOptions}
               value={categoryName}
-              onChange={(e) => setCategoryName(e.target.value)}
+              onChange={(e) => {
+                if (e.target.value === '__add_category__') {
+                  setIsQuickAddCatOpen(true);
+                  return;
+                }
+                setCategoryName(e.target.value);
+              }}
               disabled={!!editingCategory}
             />
           </div>
@@ -417,6 +430,15 @@ export const BudgetsPage: React.FC = () => {
           </div>
         </form>
       </Modal>
+      <CategoryModal
+        isOpen={isQuickAddCatOpen}
+        onClose={() => setIsQuickAddCatOpen(false)}
+        mode="category"
+        onSaved={(saved) => {
+          loadUserCategories();
+          setCategoryName(saved.name);
+        }}
+      />
     </div>
   );
 };

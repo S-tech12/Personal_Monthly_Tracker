@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Header } from '../../../components/common/Header';
 import { BottomNav } from '../../../components/common/BottomNav';
 import { Button } from '../../../components/common/Button';
@@ -10,6 +10,7 @@ import { MAIN_NAV_ITEMS } from '../../../constants/navigation';
 import { ROUTES } from '../../../constants/routes';
 import { IpoTabsNav } from '../components/IpoTabsNav';
 import { ipoService } from '../services/ipoService';
+import { CompanyReportView } from '../components/CompanyReportView';
 import type { StockAccountSummary, StockHolding } from '../types/ipo.types';
 import { formatRupees } from '../utils/formatIpo';
 import toast from 'react-hot-toast';
@@ -17,6 +18,12 @@ import '../../../styles/features/ipo-tracker.css';
 
 export const IPOStockAccountsPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeView, setActiveView] = useState<'holdings' | 'company-report'>(() =>
+    searchParams.get('view') === 'company-report' ? 'company-report' : 'holdings'
+  );
+  const [reportCompany, setReportCompany] = useState<string | null>(() => searchParams.get('company'));
+  const [reportAccountId, setReportAccountId] = useState<string | null>(() => searchParams.get('crAcc'));
   const [accounts, setAccounts] = useState<StockAccountSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
@@ -392,6 +399,62 @@ export const IPOStockAccountsPage: React.FC = () => {
 
         <IpoTabsNav />
 
+        <div style={{ display: 'inline-flex', gap: '6px', background: 'var(--color-surface)', border: '1px solid var(--color-outline-variant)', borderRadius: '12px', padding: '4px', marginBottom: '1.25rem' }}>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView('holdings');
+              const next = new URLSearchParams(searchParams);
+              next.delete('view');
+              next.delete('company');
+              setSearchParams(next, { replace: true });
+            }}
+            style={{
+              padding: '8px 16px',
+              borderRadius: '8px',
+              border: 'none',
+              fontWeight: 700,
+              fontSize: '0.86rem',
+              cursor: 'pointer',
+              background: activeView === 'holdings' ? 'var(--color-primary)' : 'transparent',
+              color: activeView === 'holdings' ? '#fff' : 'var(--color-on-surface)'
+            }}
+          >
+            Holdings
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView('company-report');
+              const next = new URLSearchParams(searchParams);
+              next.set('view', 'company-report');
+              setSearchParams(next, { replace: true });
+            }}
+            style={{
+              padding: '8px 16px',
+              borderRadius: '8px',
+              border: 'none',
+              fontWeight: 700,
+              fontSize: '0.86rem',
+              cursor: 'pointer',
+              background: activeView === 'company-report' ? 'var(--color-primary)' : 'transparent',
+              color: activeView === 'company-report' ? '#fff' : 'var(--color-on-surface)'
+            }}
+          >
+            Company Report
+          </button>
+        </div>
+
+        {activeView === 'company-report' ? (
+          <CompanyReportView
+            accounts={accounts}
+            initialCompany={reportCompany}
+            initialAccountId={reportAccountId}
+            onPriceUpdated={loadStockAccounts}
+          />
+        ) : (
+          <>
+
         {/* Overall Portfolio Strip */}
         <div
           style={{
@@ -751,6 +814,24 @@ export const IPOStockAccountsPage: React.FC = () => {
                             <button
                               type="button"
                               className="header-logout-btn"
+                              onClick={() => {
+                                setReportCompany(h.stockName);
+                                setReportAccountId(h.accountId);
+                                setActiveView('company-report');
+                                const next = new URLSearchParams(searchParams);
+                                next.set('view', 'company-report');
+                                next.set('company', h.stockName);
+                                next.set('crAcc', h.accountId);
+                                setSearchParams(next, { replace: true });
+                              }}
+                              title="View company report"
+                              style={{ marginRight: '4px', display: 'inline-flex' }}
+                            >
+                              <span className="material-symbols-outlined" style={{ fontSize: '18px', color: 'var(--color-primary)' }}>analytics</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="header-logout-btn"
                               onClick={() => openEditHolding(h)}
                               title="Edit stock"
                               style={{ marginRight: '4px', display: 'inline-flex' }}
@@ -787,6 +868,8 @@ export const IPOStockAccountsPage: React.FC = () => {
                 Click any account box above to view its detailed investment, returns, and net profit breakdown.
               </div>
             )}
+          </>
+        )}
           </>
         )}
       </main>

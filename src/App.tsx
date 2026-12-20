@@ -11,6 +11,7 @@ import { BudgetsPage } from './pages/BudgetsPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { HistoryPage } from './pages/HistoryPage';
+import { CategoriesPage } from './pages/CategoriesPage';
 import { ProfilePage } from './pages/profile/ProfilePage';
 import { IPODashboardPage } from './features/ipo-tracker/pages/IPODashboardPage';
 import { IPOAccountsPage } from './features/ipo-tracker/pages/IPOAccountsPage';
@@ -152,6 +153,14 @@ const AnimatedRoutes = () => {
           element={
             <ProtectedRoute>
               <PageTransition><HistoryPage /></PageTransition>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={ROUTES.CATEGORIES}
+          element={
+            <ProtectedRoute>
+              <PageTransition><CategoriesPage /></PageTransition>
             </ProtectedRoute>
           }
         />
