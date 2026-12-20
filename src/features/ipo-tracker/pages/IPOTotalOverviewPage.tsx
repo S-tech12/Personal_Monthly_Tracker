@@ -4,6 +4,7 @@ import { BottomNav } from '../../../components/common/BottomNav';
 import { MAIN_NAV_ITEMS } from '../../../constants/navigation';
 import { IpoTabsNav } from '../components/IpoTabsNav';
 import { FinalStatementSection } from '../components/FinalStatementSection';
+import { ProfitLossSummarySection } from '../components/ProfitLossSummarySection';
 import '../../../styles/features/ipo-tracker.css';
 
 export const IPOTotalOverviewPage: React.FC = () => {
@@ -31,6 +32,8 @@ export const IPOTotalOverviewPage: React.FC = () => {
         <IpoTabsNav />
 
         <FinalStatementSection />
+
+        <ProfitLossSummarySection />
       </main>
 
       <BottomNav navItems={MAIN_NAV_ITEMS} />

@@ -6,12 +6,14 @@ export interface Account {
   nickname: string;
   brokerName: string;
   balance: number;
+  pendingProceeds?: number;
   lastVerifiedAt?: string; // ISO date string
 }
 
 export interface AccountWithDerived extends Account {
   blockedAmount: number;
   freeAmount: number;
+  pendingProceeds: number;
   activeIpoCount: number;
 }
 
@@ -96,6 +98,7 @@ export interface IpoSummaryStats {
   totalBalance: number;
   totalBlocked: number;
   totalFree: number;
+  totalPendingProceeds?: number;
   activeApplicationsCount: number;
   needsActionCount: number;
   totalAccounts: number;
@@ -255,6 +258,7 @@ export interface FinalStatementAccountRow {
   brokerName: string;
   isCashAccount: boolean;
   amountInBank: number;
+  pendingProceeds: number;
   investedInStock: number;
   profitLoss: number;
   finalAmount: number;
@@ -268,9 +272,222 @@ export interface FinalStatementData {
   rows: FinalStatementAccountRow[];
   totals: {
     amountInBank: number;
+    pendingProceeds: number;
     investedInStock: number;
     profitLoss: number;
     finalAmount: number;
+  };
+}
+
+export interface StockSaleChargesBreakdown {
+  brokerage: number;
+  stt: number;
+  dpCharges: number;
+  exchangeCharges: number;
+  tax: number;
+}
+
+export interface StockSaleAllocation {
+  holdingId: string;
+  quantity: number;
+  buyPrice: number;
+  costAmount: number;
+  purchaseDate: string;
+}
+
+export interface StockSaleWithdrawal {
+  _id: string;
+  amount: number;
+  date: string;
+  notes?: string;
+  withdrawnAt: string;
+}
+
+export interface StockSale {
+  id: string;
+  _id?: string;
+  accountId: string;
+  accountName: string;
+  brokerName: string;
+  companyName: string;
+  sharesSold: number;
+  sellPrice: number;
+  grossAmount: number;
+  chargesBreakdown: StockSaleChargesBreakdown;
+  totalCharges: number;
+  netReceivable: number;
+  costOfShares: number;
+  realisedPL: number;
+  realisedPLPct: number;
+  saleDate: string;
+  holdingDays: number;
+  termType: 'Long term' | 'Short term';
+  allocationMethod: 'fifo' | 'specific';
+  allocations: StockSaleAllocation[];
+  withdrawnAmount: number;
+  pendingAmount: number;
+  pendingDays: number;
+  status: 'pending' | 'partly_withdrawn' | 'withdrawn';
+  withdrawals: StockSaleWithdrawal[];
+  notes?: string;
+  warnings?: string[];
+  isLegacyMigrated?: boolean;
+}
+
+export interface StockSaleListResponse {
+  items: StockSale[];
+  summary: {
+    pendingProceeds: number;
+    withdrawnSoFar: number;
+    totalRealisedPL: number;
+    pendingCount: number;
+    totalCount: number;
+  };
+  totals: {
+    sharesSold: number;
+    grossAmount: number;
+    totalCharges: number;
+    netReceivable: number;
+    costOfShares: number;
+    realisedPL: number;
+    pendingAmount: number;
+    withdrawnAmount: number;
+  };
+}
+
+export interface CreateStockSalePayload {
+  accountId: string;
+  companyName: string;
+  sharesSold: number;
+  sellPrice: number;
+  saleDate: string;
+  totalCharges?: number;
+  chargesBreakdown?: Partial<StockSaleChargesBreakdown>;
+  netAmountReceived?: number;
+  allocationMethod?: 'fifo' | 'specific';
+  specificAllocations?: { holdingId: string; quantity: number }[];
+  notes?: string;
+}
+
+export interface AccountLedgerEntry {
+  id: string;
+  accountId: string;
+  ipoName: string;
+  type: string;
+  amount: number;
+  lots: number;
+  note: string;
+  entryDate: string;
+}
+
+export interface ProfitLossSoldRow {
+  rowKey: string;
+  company: string;
+  accountId: string;
+  accountName: string;
+  sharesSold: number;
+  cost: number;
+  netReceived: number;
+  charges: number;
+  realisedPL: number;
+  realisedPLPct: number;
+  holdingDays: number;
+  sales: {
+    id: string;
+    saleDate: string;
+    sharesSold: number;
+    sellPrice: number;
+    netReceivable: number;
+    costOfShares: number;
+    charges: number;
+    realisedPL: number;
+    holdingDays: number;
+  }[];
+}
+
+export interface ProfitLossHoldingRow {
+  rowKey: string;
+  company: string;
+  accountId: string;
+  accountName: string;
+  quantity: number;
+  avgBuyPrice: number;
+  currentPrice: number;
+  priceAsOf: string | null;
+  priceMissing: boolean;
+  invested: number;
+  currentValue: number;
+  unrealisedPL: number;
+  unrealisedPLPct: number;
+}
+
+export interface ProfitLossSummaryData {
+  filters: {
+    period: string;
+    from: string;
+    to: string;
+    isAllTime: boolean;
+    accountId: string;
+    accountLabel: string;
+    company: string;
+    companyLabel: string;
+    mode: 'A' | 'B';
+  };
+  availableCompanies: string[];
+  banner: {
+    result: 'PROFIT' | 'LOSS' | 'BREAK_EVEN';
+    overallPL: number;
+    returnPct: number | null;
+    costBasis: number;
+  };
+  cards: {
+    realisedPL: number;
+    currentPL: number;
+    overallPL: number;
+    numberOfSales: number;
+    companiesHeldCount: number;
+    totalCharges: number;
+    winnersCount: number;
+    losersCount: number;
+  };
+  soldShares: {
+    rows: ProfitLossSoldRow[];
+    totals: {
+      sharesSold: number;
+      cost: number;
+      netReceived: number;
+      charges: number;
+      realisedPL: number;
+      realisedPLPct: number;
+    };
+  };
+  currentHoldings: {
+    rows: ProfitLossHoldingRow[];
+    totals: {
+      quantity: number;
+      invested: number;
+      currentValue: number;
+      unrealisedPL: number;
+      unrealisedPLPct: number;
+    };
+  };
+  highlights: {
+    bestCompany: { company: string; overallPL: number } | null;
+    worstCompany: { company: string; overallPL: number } | null;
+    bestSale: { company: string; saleDate: string; realisedPL: number } | null;
+    worstSale: { company: string; saleDate: string; realisedPL: number } | null;
+  };
+  monthlyRealisedChart: { month: string; monthLabel: string; realisedPL: number }[];
+  warnings: {
+    missingPriceCompanies: string[];
+    salesWithoutDate: {
+      holdingId: string;
+      company: string;
+      accountName: string;
+      sharesSold: number;
+      netReceivable: number;
+      realisedPL: number;
+    }[];
   };
 }
 

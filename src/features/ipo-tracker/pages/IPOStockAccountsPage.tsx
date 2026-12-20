@@ -11,6 +11,8 @@ import { ROUTES } from '../../../constants/routes';
 import { IpoTabsNav } from '../components/IpoTabsNav';
 import { ipoService } from '../services/ipoService';
 import { CompanyReportView } from '../components/CompanyReportView';
+import { SellSharesModal } from '../components/SellSharesModal';
+import { SoldSharesView } from '../components/SoldSharesView';
 import type { StockAccountSummary, StockHolding } from '../types/ipo.types';
 import { formatRupees } from '../utils/formatIpo';
 import toast from 'react-hot-toast';
@@ -19,9 +21,18 @@ import '../../../styles/features/ipo-tracker.css';
 export const IPOStockAccountsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [activeView, setActiveView] = useState<'holdings' | 'company-report'>(() =>
-    searchParams.get('view') === 'company-report' ? 'company-report' : 'holdings'
-  );
+  const [activeView, setActiveView] = useState<'holdings' | 'sold-shares' | 'company-report'>(() => {
+    const v = searchParams.get('view');
+    if (v === 'company-report') return 'company-report';
+    if (v === 'sold-shares') return 'sold-shares';
+    return 'holdings';
+  });
+  const [sellTarget, setSellTarget] = useState<{
+    accountId: string;
+    accountName: string;
+    companyName: string;
+    lots: StockHolding[];
+  } | null>(null);
   const [reportCompany, setReportCompany] = useState<string | null>(() => searchParams.get('company'));
   const [reportAccountId, setReportAccountId] = useState<string | null>(() => searchParams.get('crAcc'));
   const [accounts, setAccounts] = useState<StockAccountSummary[]>([]);
@@ -371,6 +382,18 @@ export const IPOStockAccountsPage: React.FC = () => {
         </form>
       </Modal>
 
+      {sellTarget && (
+        <SellSharesModal
+          isOpen={Boolean(sellTarget)}
+          onClose={() => setSellTarget(null)}
+          accountId={sellTarget.accountId}
+          accountName={sellTarget.accountName}
+          companyName={sellTarget.companyName}
+          lots={sellTarget.lots}
+          onSuccess={loadStockAccounts}
+        />
+      )}
+
       <BottomNav navItems={MAIN_NAV_ITEMS} />
       </div>
     );
@@ -399,7 +422,7 @@ export const IPOStockAccountsPage: React.FC = () => {
 
         <IpoTabsNav />
 
-        <div style={{ display: 'inline-flex', gap: '6px', background: 'var(--color-surface)', border: '1px solid var(--color-outline-variant)', borderRadius: '12px', padding: '4px', marginBottom: '1.25rem' }}>
+        <div style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px', background: 'var(--color-surface)', border: '1px solid var(--color-outline-variant)', borderRadius: '12px', padding: '4px', marginBottom: '1.25rem' }}>
           <button
             type="button"
             onClick={() => {
@@ -421,6 +444,27 @@ export const IPOStockAccountsPage: React.FC = () => {
             }}
           >
             Holdings
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView('sold-shares');
+              const next = new URLSearchParams(searchParams);
+              next.set('view', 'sold-shares');
+              setSearchParams(next, { replace: true });
+            }}
+            style={{
+              padding: '8px 16px',
+              borderRadius: '8px',
+              border: 'none',
+              fontWeight: 700,
+              fontSize: '0.86rem',
+              cursor: 'pointer',
+              background: activeView === 'sold-shares' ? 'var(--color-primary)' : 'transparent',
+              color: activeView === 'sold-shares' ? '#fff' : 'var(--color-on-surface)'
+            }}
+          >
+            Sold Shares &amp; Proceeds
           </button>
           <button
             type="button"
@@ -452,6 +496,8 @@ export const IPOStockAccountsPage: React.FC = () => {
             initialAccountId={reportAccountId}
             onPriceUpdated={loadStockAccounts}
           />
+        ) : activeView === 'sold-shares' ? (
+          <SoldSharesView accounts={accounts} onDataChanged={loadStockAccounts} />
         ) : (
           <>
 
@@ -810,7 +856,29 @@ export const IPOStockAccountsPage: React.FC = () => {
                         isActions: true,
                         align: 'right',
                         render: (h) => (
-                          <div style={{ whiteSpace: 'nowrap' }}>
+                          <div style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                            {h.status === 'holding' && h.quantity > 0 && selectedAccount && (
+                              <Button
+                                variant="primary"
+                                style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+                                onClick={() => {
+                                  const companyLots = selectedAccount.holdings.filter(
+                                    (lot) =>
+                                      lot.status === 'holding' &&
+                                      lot.quantity > 0 &&
+                                      lot.stockName.trim().toLowerCase() === h.stockName.trim().toLowerCase()
+                                  );
+                                  setSellTarget({
+                                    accountId: selectedAccount.id,
+                                    accountName: `${selectedAccount.nickname} (${selectedAccount.brokerName})`,
+                                    companyName: h.stockName,
+                                    lots: companyLots
+                                  });
+                                }}
+                              >
+                                Sell
+                              </Button>
+                            )}
                             <button
                               type="button"
                               className="header-logout-btn"
@@ -1125,6 +1193,18 @@ export const IPOStockAccountsPage: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      {sellTarget && (
+        <SellSharesModal
+          isOpen={Boolean(sellTarget)}
+          onClose={() => setSellTarget(null)}
+          accountId={sellTarget.accountId}
+          accountName={sellTarget.accountName}
+          companyName={sellTarget.companyName}
+          lots={sellTarget.lots}
+          onSuccess={loadStockAccounts}
+        />
+      )}
 
       <BottomNav navItems={MAIN_NAV_ITEMS} />
     </div>

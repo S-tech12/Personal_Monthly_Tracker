@@ -354,7 +354,14 @@ export const IPODashboardPage: React.FC = () => {
                 >
                   <span className="ipo-stat-label">Total Balance</span>
                   <span className="ipo-stat-value">{formatRupees(stats?.totalBalance || 0)}</span>
-                  <span className="ipo-stat-hint">{stats?.totalAccounts || 0} Accounts</span>
+                  <span className="ipo-stat-hint">
+                    {stats?.totalAccounts || 0} Accounts
+                    {(stats?.totalPendingProceeds || 0) > 0 && (
+                      <span style={{ display: 'block', color: '#b45309', fontWeight: 700 }}>
+                        Pending proceeds: {formatRupees(stats?.totalPendingProceeds || 0)}
+                      </span>
+                    )}
+                  </span>
                 </button>
 
                 <button

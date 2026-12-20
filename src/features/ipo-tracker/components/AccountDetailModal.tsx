@@ -3,7 +3,7 @@ import { Modal } from '../../../components/common/Modal';
 import { Button } from '../../../components/common/Button';
 import { IpoStatusBadge } from './IpoStatusBadge';
 import { ipoService } from '../services/ipoService';
-import type { AccountWithDerived, IpoApplication } from '../types/ipo.types';
+import type { AccountWithDerived, IpoApplication, AccountLedgerEntry } from '../types/ipo.types';
 import { formatRupees, formatShortDate, getRelativeDateLabel } from '../utils/formatIpo';
 import toast from 'react-hot-toast';
 
@@ -23,6 +23,7 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
   onRefresh
 }) => {
   const [applications, setApplications] = useState<IpoApplication[]>([]);
+  const [ledgerEntries, setLedgerEntries] = useState<AccountLedgerEntry[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
@@ -35,9 +36,13 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
     if (!account) return;
     setIsLoading(true);
     try {
-      const allApps = await ipoService.getApplications('all');
+      const [allApps, ledger] = await Promise.all([
+        ipoService.getApplications('all'),
+        ipoService.getAccountLedger(account.id).catch(() => [])
+      ]);
       const accountApps = allApps.filter((a) => a.accountId === account.id);
       setApplications(accountApps);
+      setLedgerEntries(ledger);
     } finally {
       setIsLoading(false);
     }
@@ -231,6 +236,48 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
                     </div>
                   </div>
                   <IpoStatusBadge status={app.status} />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Account Ledger / Transaction History */}
+        <div>
+          <h4 style={{ fontSize: '14px', fontWeight: 700, marginBottom: '8px', color: 'var(--color-on-surface)' }}>
+            Account Ledger ({ledgerEntries.length})
+          </h4>
+          {ledgerEntries.length === 0 ? (
+            <div style={{ padding: '12px', fontSize: '13px', color: 'var(--color-on-surface-muted)', textAlign: 'center', background: 'var(--color-surface)', borderRadius: 'var(--radius-lg)', border: '1px dashed var(--color-outline-variant)' }}>
+              No ledger entries recorded for this account yet.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '200px', overflowY: 'auto' }}>
+              {ledgerEntries.map((entry) => (
+                <div
+                  key={entry.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    padding: '8px 12px',
+                    borderRadius: 'var(--radius-lg)',
+                    background: 'var(--color-surface)',
+                    border: '1px solid var(--color-outline-variant)'
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '13px' }}>
+                      {entry.type} — {entry.ipoName}
+                    </div>
+                    <div style={{ fontSize: '11px', color: 'var(--color-on-surface-variant)' }}>
+                      {formatShortDate(entry.entryDate)} {entry.note ? `• ${entry.note}` : ''}
+                    </div>
+                  </div>
+                  <div style={{ fontWeight: 700, fontSize: '13px', whiteSpace: 'nowrap' }}>
+                    {formatRupees(entry.amount)}
+                  </div>
                 </div>
               ))}
             </div>
