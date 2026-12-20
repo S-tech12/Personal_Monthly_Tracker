@@ -229,6 +229,20 @@ export const FinalStatementSection: React.FC<FinalStatementSectionProps> = ({ re
               )
             },
             {
+              key: 'pendingProceeds',
+              header: 'Pending sale proceeds',
+              align: 'right',
+              numeric: true,
+              render: (row) => (
+                <span
+                  style={{ color: (row.pendingProceeds || 0) > 0 ? '#b45309' : undefined, fontWeight: (row.pendingProceeds || 0) > 0 ? 700 : undefined }}
+                  title={getLakhTooltip(row.pendingProceeds || 0)}
+                >
+                  {formatINR(row.pendingProceeds || 0)}
+                </span>
+              )
+            },
+            {
               key: 'profitLoss',
               header: 'Profit / Loss',
               align: 'right',
@@ -268,6 +282,14 @@ export const FinalStatementSection: React.FC<FinalStatementSectionProps> = ({ re
             investedInStock: (
               <span title={getLakhTooltip(data.totals.investedInStock)}>
                 {formatINR(data.totals.investedInStock)}
+              </span>
+            ),
+            pendingProceeds: (
+              <span
+                style={{ color: (data.totals.pendingProceeds || 0) > 0 ? '#b45309' : undefined }}
+                title={getLakhTooltip(data.totals.pendingProceeds || 0)}
+              >
+                {formatINR(data.totals.pendingProceeds || 0)}
               </span>
             ),
             profitLoss: (

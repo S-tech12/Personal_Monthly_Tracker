@@ -18,7 +18,12 @@ import type {
   DailyReturnsWeekData,
   DailyReturnsHistoryData,
   MonthlyReportData,
-  FinalStatementData
+  FinalStatementData,
+  StockSale,
+  StockSaleListResponse,
+  CreateStockSalePayload,
+  AccountLedgerEntry,
+  ProfitLossSummaryData
 } from '../types/ipo.types';
 import { getTodayDateString, isDateTodayOrPassed, getDaysDifferenceFromToday } from '../utils/formatIpo';
 import { API_URL } from '../../../services/apiConfig';
@@ -100,10 +105,11 @@ class IpoService {
       balance: Number(item.totalBalance ?? item.balance) || 0,
       blockedAmount: Number(item.blockedAmount ?? item.blocked) || 0,
       freeAmount: Number(item.freeAmount) || 0,
+      pendingProceeds: Number(item.pendingProceeds) || 0,
       activeIpoCount: Number(item.activeIpoCount) || 0,
       lastVerifiedAt: item.lastVerifiedAt
     }));
-    this.state.accounts = serverAccounts.map(({ blockedAmount: _b, freeAmount: _f, activeIpoCount: _c, ...acc }) => acc);
+    this.state.accounts = serverAccounts.map(({ blockedAmount: _b, freeAmount: _f, pendingProceeds: _p, activeIpoCount: _c, ...acc }) => acc);
     this.saveState(this.state);
     return serverAccounts;
   }
@@ -1338,6 +1344,263 @@ class IpoService {
       throw new Error(json.message || 'Failed to email Company Report');
     }
     return { message: json.message || 'Company Report sent!' };
+  }
+
+  // --- STOCK SALES & PENDING PROCEEDS ---
+
+  public async getStockSales(params?: {
+    accountId?: string;
+    company?: string;
+    status?: string;
+    period?: string;
+    from?: string;
+    to?: string;
+  }): Promise<StockSaleListResponse> {
+    const qs = new URLSearchParams();
+    if (params?.accountId && params.accountId !== 'all') qs.set('accountId', params.accountId);
+    if (params?.company && params.company !== 'all') qs.set('company', params.company);
+    if (params?.status && params.status !== 'all') qs.set('status', params.status);
+    if (params?.period && params.period !== 'all') qs.set('period', params.period);
+    if (params?.from) qs.set('from', params.from);
+    if (params?.to) qs.set('to', params.to);
+    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/sales${queryStr}`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to load sold shares');
+    return json.data;
+  }
+
+  public async createStockSale(payload: CreateStockSalePayload): Promise<{
+    sale: StockSale;
+    warnings: string[];
+  }> {
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/sales`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to sell shares');
+    window.dispatchEvent(new CustomEvent('ipo-balances-updated'));
+    return json.data;
+  }
+
+  public async editStockSale(
+    saleId: string,
+    payload: Partial<CreateStockSalePayload>
+  ): Promise<{ sale: StockSale; warnings: string[] }> {
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/sales/${saleId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to update sale');
+    window.dispatchEvent(new CustomEvent('ipo-balances-updated'));
+    return json.data;
+  }
+
+  public async deleteStockSale(saleId: string): Promise<void> {
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/sales/${saleId}`, {
+      method: 'DELETE',
+      credentials: 'include'
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to undo sale');
+    window.dispatchEvent(new CustomEvent('ipo-balances-updated'));
+  }
+
+  public async withdrawSaleProceeds(
+    saleId: string,
+    payload: { amount?: number; date: string; notes?: string; idempotencyKey?: string }
+  ): Promise<{ sale: StockSale }> {
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/sales/${saleId}/withdraw`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to withdraw proceeds');
+    window.dispatchEvent(new CustomEvent('ipo-balances-updated'));
+    return json.data;
+  }
+
+  public async bulkWithdrawSaleProceeds(payload: {
+    saleIds: string[];
+    date: string;
+    notes?: string;
+  }): Promise<{ withdrawnCount: number }> {
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/sales/bulk-withdraw`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to withdraw selected proceeds');
+    window.dispatchEvent(new CustomEvent('ipo-balances-updated'));
+    return json.data;
+  }
+
+  public async reverseSaleWithdrawal(
+    saleId: string,
+    payload?: { withdrawalId?: string; note?: string }
+  ): Promise<{ sale: StockSale }> {
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/sales/${saleId}/reverse-withdrawal`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload || {})
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to reverse withdrawal');
+    window.dispatchEvent(new CustomEvent('ipo-balances-updated'));
+    return json.data;
+  }
+
+  public async downloadSoldSharesPdf(params?: {
+    accountId?: string;
+    company?: string;
+    status?: string;
+    period?: string;
+    from?: string;
+    to?: string;
+  }): Promise<void> {
+    const qs = new URLSearchParams();
+    if (params?.accountId && params.accountId !== 'all') qs.set('accountId', params.accountId);
+    if (params?.company && params.company !== 'all') qs.set('company', params.company);
+    if (params?.status && params.status !== 'all') qs.set('status', params.status);
+    if (params?.period && params.period !== 'all') qs.set('period', params.period);
+    if (params?.from) qs.set('from', params.from);
+    if (params?.to) qs.set('to', params.to);
+    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/sales/pdf${queryStr}`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    if (!response.ok) {
+      const json = await response.json().catch(() => ({}));
+      throw new Error(json.message || 'Failed to download Sold Shares PDF');
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Sold_Shares_Report_${new Date().toISOString().slice(0, 10)}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  public async emailSoldSharesReport(payload: {
+    recipients: string[];
+    message?: string;
+    filters?: Record<string, string>;
+  }): Promise<{ fileName: string }> {
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/sales/email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to email Sold Shares Report');
+    return json.data;
+  }
+
+  public async getAccountLedger(accountId: string): Promise<AccountLedgerEntry[]> {
+    const response = await fetch(`${API_URL}/ipo/accounts/${accountId}/ledger`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to load account ledger');
+    return json.data || [];
+  }
+
+  // --- PROFIT & LOSS SUMMARY ---
+
+  public async getProfitLossSummary(params?: {
+    period?: string;
+    from?: string;
+    to?: string;
+    accountId?: string;
+    company?: string;
+    mode?: 'A' | 'B';
+  }): Promise<ProfitLossSummaryData> {
+    const qs = new URLSearchParams();
+    if (params?.period) qs.set('period', params.period);
+    if (params?.from) qs.set('from', params.from);
+    if (params?.to) qs.set('to', params.to);
+    if (params?.accountId && params.accountId !== 'all') qs.set('accountId', params.accountId);
+    if (params?.company && params.company !== 'all') qs.set('company', params.company);
+    if (params?.mode) qs.set('mode', params.mode);
+    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+    const response = await fetch(`${API_URL}/ipo/profit-loss-summary${queryStr}`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to load Profit & Loss Summary');
+    return json.data;
+  }
+
+  public async downloadProfitLossPdf(params?: {
+    period?: string;
+    from?: string;
+    to?: string;
+    accountId?: string;
+    company?: string;
+    mode?: 'A' | 'B';
+  }): Promise<void> {
+    const qs = new URLSearchParams();
+    if (params?.period) qs.set('period', params.period);
+    if (params?.from) qs.set('from', params.from);
+    if (params?.to) qs.set('to', params.to);
+    if (params?.accountId && params.accountId !== 'all') qs.set('accountId', params.accountId);
+    if (params?.company && params.company !== 'all') qs.set('company', params.company);
+    if (params?.mode) qs.set('mode', params.mode);
+    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+    const response = await fetch(`${API_URL}/ipo/profit-loss-summary/pdf${queryStr}`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    if (!response.ok) {
+      const json = await response.json().catch(() => ({}));
+      throw new Error(json.message || 'Failed to download Profit & Loss PDF');
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Profit_Loss_Summary_${new Date().toISOString().slice(0, 10)}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  public async emailProfitLossReport(payload: {
+    recipients: string[];
+    message?: string;
+    filters?: Record<string, string>;
+  }): Promise<{ fileName: string }> {
+    const response = await fetch(`${API_URL}/ipo/profit-loss-summary/email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to email Profit & Loss Summary');
+    return json.data;
   }
 }
 

@@ -255,6 +255,12 @@ export const IPOAccountsPage: React.FC = () => {
                       </span>
                     </div>
 
+                    {acc.pendingProceeds > 0 && (
+                      <div style={{ marginTop: '6px', fontSize: '11.5px', fontWeight: 700, color: '#b45309' }}>
+                        Pending proceeds: {formatRupees(acc.pendingProceeds)}
+                      </div>
+                    )}
+
                     <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px dashed var(--color-outline-variant)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontSize: '11px', color: 'var(--color-on-surface-variant)' }}>
                         {acc.activeIpoCount} active application{acc.activeIpoCount === 1 ? '' : 's'}
