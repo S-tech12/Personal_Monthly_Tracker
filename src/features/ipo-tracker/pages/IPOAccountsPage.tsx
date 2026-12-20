@@ -8,13 +8,14 @@ import { IpoTabsNav } from '../components/IpoTabsNav';
 import { AccountModal } from '../components/AccountModal';
 import { AccountDetailModal } from '../components/AccountDetailModal';
 import { ipoService } from '../services/ipoService';
-import type { AccountWithDerived } from '../types/ipo.types';
+import type { AccountWithDerived, IpoSummaryStats } from '../types/ipo.types';
 import { formatRupees, getRelativeDateLabel } from '../utils/formatIpo';
 import toast from 'react-hot-toast';
 import '../../../styles/features/ipo-tracker.css';
 
 export const IPOAccountsPage: React.FC = () => {
   const [accounts, setAccounts] = useState<AccountWithDerived[]>([]);
+  const [summaryStats, setSummaryStats] = useState<IpoSummaryStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [accountToEdit, setAccountToEdit] = useState<AccountWithDerived | null>(null);
@@ -24,8 +25,12 @@ export const IPOAccountsPage: React.FC = () => {
   const loadAccounts = async () => {
     setIsLoading(true);
     try {
-      const list = await ipoService.getAccounts();
+      const [list, summary] = await Promise.all([
+        ipoService.getAccounts(),
+        ipoService.getSummaryStats()
+      ]);
       setAccounts(list);
+      setSummaryStats(summary);
     } finally {
       setIsLoading(false);
     }
@@ -33,6 +38,11 @@ export const IPOAccountsPage: React.FC = () => {
 
   useEffect(() => {
     loadAccounts();
+    const handleBalancesUpdated = () => {
+      loadAccounts();
+    };
+    window.addEventListener('ipo-balances-updated', handleBalancesUpdated);
+    return () => window.removeEventListener('ipo-balances-updated', handleBalancesUpdated);
   }, []);
 
   const handleOpenAdd = () => {
@@ -72,9 +82,9 @@ export const IPOAccountsPage: React.FC = () => {
     );
   });
 
-  const totalFunds = accounts.reduce((sum, a) => sum + a.balance, 0);
-  const totalBlocked = accounts.reduce((sum, a) => sum + a.blockedAmount, 0);
-  const totalFree = totalFunds - totalBlocked;
+  const totalFunds = summaryStats?.totalBalance ?? 0;
+  const totalBlocked = summaryStats?.totalBlocked ?? 0;
+  const totalFree = summaryStats?.totalFree ?? 0;
 
   return (
     <div className="ipo-page">
