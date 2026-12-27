@@ -305,48 +305,28 @@ class IpoService {
   }
 
   public async addUpcomingIpo(data: AddUpcomingIpoPayload): Promise<UpcomingIpo> {
-    try {
-      const response = await fetch(`${API_URL}/ipo/upcoming`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(data)
-      });
-      if (response.ok) {
-        const json = await response.json();
-        const serverIpo = json.data;
-        const newIpo: UpcomingIpo = {
-          id: serverIpo._id || serverIpo.id,
-          companyName: serverIpo.companyName,
-          priceBand: serverIpo.priceBand,
-          shares: Number(serverIpo.shares) || 1,
-          openingDate: serverIpo.openingDate,
-          closingDate: serverIpo.closingDate,
-          resultDate: serverIpo.resultDate,
-          listingDate: serverIpo.listingDate,
-          status: serverIpo.status || 'upcoming'
-        };
-        if (!this.state.upcomingIpos) this.state.upcomingIpos = [];
-        this.state.upcomingIpos.unshift(newIpo);
-        this.saveState(this.state);
-        return newIpo;
-      }
-    } catch (err) {
-      console.warn('Backend unavailable, saving upcoming IPO locally', err);
+    const response = await fetch(`${API_URL}/ipo/upcoming`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(data)
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to add upcoming IPO');
     }
-
+    const serverIpo = json.data;
     const newIpo: UpcomingIpo = {
-      id: `up-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-      companyName: data.companyName.trim(),
-      priceBand: data.priceBand.trim(),
-      shares: Number(data.shares) || 1,
-      openingDate: data.openingDate.trim(),
-      closingDate: data.closingDate.trim(),
-      resultDate: data.resultDate.trim(),
-      listingDate: data.listingDate.trim(),
-      status: 'upcoming'
+      id: serverIpo._id || serverIpo.id,
+      companyName: serverIpo.companyName,
+      priceBand: serverIpo.priceBand,
+      shares: Number(serverIpo.shares) || 1,
+      openingDate: serverIpo.openingDate,
+      closingDate: serverIpo.closingDate,
+      resultDate: serverIpo.resultDate,
+      listingDate: serverIpo.listingDate,
+      status: serverIpo.status || 'upcoming'
     };
-
     if (!this.state.upcomingIpos) this.state.upcomingIpos = [];
     this.state.upcomingIpos.unshift(newIpo);
     this.saveState(this.state);

@@ -12,7 +12,6 @@ interface AddApplicationModalProps {
   onSuccess: () => void;
   upcomingIpos?: UpcomingIpo[];
   accounts?: AccountWithDerived[];
-  preselectedIpo?: UpcomingIpo | null;
 }
 
 export const AddApplicationModal: React.FC<AddApplicationModalProps> = ({
@@ -20,8 +19,7 @@ export const AddApplicationModal: React.FC<AddApplicationModalProps> = ({
   onClose,
   onSuccess,
   upcomingIpos: initialUpcoming,
-  accounts: initialAccounts,
-  preselectedIpo
+  accounts: initialAccounts
 }) => {
   const [upcomingList, setUpcomingList] = useState<UpcomingIpo[]>(initialUpcoming || []);
   const [accountsList, setAccountsList] = useState<AccountWithDerived[]>(initialAccounts || []);
@@ -45,18 +43,13 @@ export const AddApplicationModal: React.FC<AddApplicationModalProps> = ({
         initialAccounts && initialAccounts.length > 0 ? Promise.resolve(initialAccounts) : ipoService.getAccounts()
       ]);
 
-      const mergedIpos = [...ipos];
-      if (preselectedIpo && !mergedIpos.some((i) => i.id === preselectedIpo.id)) {
-        mergedIpos.unshift(preselectedIpo);
-      }
-
-      setUpcomingList(mergedIpos);
+      setUpcomingList(ipos);
       setAccountsList(accs);
 
-      if (preselectedIpo) {
-        setSelectedIpoId(preselectedIpo.id);
-      } else if (mergedIpos.length > 0) {
-        setSelectedIpoId(mergedIpos[0].id);
+      if (ipos.length > 0) {
+        setSelectedIpoId(ipos[0].id);
+      } else {
+        setSelectedIpoId('');
       }
       setSelectedLotsByAccount({});
       setBulkLots(1);
@@ -225,7 +218,7 @@ export const AddApplicationModal: React.FC<AddApplicationModalProps> = ({
                 <label className="sheet-label">Select Upcoming IPO *</label>
                 {upcomingList.length === 0 ? (
                   <div style={{ padding: '0.85rem', background: 'var(--color-surface-container)', borderRadius: 'var(--radius-lg)', color: 'var(--color-error)', fontSize: '13px' }}>
-                    No upcoming IPOs found. Please add an upcoming IPO first using the &quot;+ Add IPO&quot; button.
+                    No active upcoming IPOs found. Add an upcoming IPO with a closing date of today or later using the &quot;+ Add IPO&quot; button.
                   </div>
                 ) : (
                   <select
