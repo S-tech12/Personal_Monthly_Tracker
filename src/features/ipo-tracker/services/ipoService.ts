@@ -8,6 +8,7 @@ import type {
   ApplyIpoPayload,
   ApplicationSectionGroup,
   UpcomingIpo,
+  MarketUpcomingIposResponse,
   AddUpcomingIpoPayload,
   StockAccountSummary,
   StockHolding,
@@ -215,6 +216,20 @@ class IpoService {
   }
 
   // --- UPCOMING IPOS ---
+
+  public async getMarketUpcomingIpos(options?: { refresh?: boolean }): Promise<MarketUpcomingIposResponse> {
+    const qs = options?.refresh ? '?refresh=true' : '';
+    const response = await fetch(`${API_URL}/ipo/upcoming/market${qs}`, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include'
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to load upcoming IPOs from market feed');
+    }
+    return json.data;
+  }
 
   public async getUpcomingIpos(): Promise<UpcomingIpo[]> {
     try {

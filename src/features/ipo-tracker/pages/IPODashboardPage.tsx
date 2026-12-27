@@ -27,7 +27,9 @@ import type {
   IpoApplication,
   IpoGroup,
   IpoSummaryStats,
-  UpcomingIpo
+  UpcomingIpo,
+  MarketUpcomingIpo,
+  MarketUpcomingIposResponse
 } from '../types/ipo.types';
 import { formatRupees, formatShortDate, getRelativeDateLabel } from '../utils/formatIpo';
 import toast from 'react-hot-toast';
@@ -133,6 +135,10 @@ export const IPODashboardPage: React.FC = () => {
   // Modals state
   const [applications, setApplications] = useState<IpoApplication[]>([]);
   const [upcomingIpos, setUpcomingIpos] = useState<UpcomingIpo[]>([]);
+  const [marketIposData, setMarketIposData] = useState<MarketUpcomingIposResponse | null>(null);
+  const [isMarketIposLoading, setIsMarketIposLoading] = useState(false);
+  const [marketIposError, setMarketIposError] = useState<string | null>(null);
+  const [preselectedAppIpo, setPreselectedAppIpo] = useState<UpcomingIpo | null>(null);
   const [selectedMetricForModal, setSelectedMetricForModal] = useState<MetricType | null>(null);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isQuickResultOpen, setIsQuickResultOpen] = useState(false);
@@ -144,6 +150,41 @@ export const IPODashboardPage: React.FC = () => {
   const [selectedAccountForDetail, setSelectedAccountForDetail] = useState<AccountWithDerived | null>(null);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [accountToEdit, setAccountToEdit] = useState<AccountWithDerived | null>(null);
+
+  const loadMarketUpcomingIpos = async (refresh = false) => {
+    setIsMarketIposLoading(true);
+    setMarketIposError(null);
+    try {
+      const res = await ipoService.getMarketUpcomingIpos({ refresh });
+      setMarketIposData(res);
+    } catch (err: any) {
+      setMarketIposError(err.message || 'Unable to load upcoming IPOs right now.');
+    } finally {
+      setIsMarketIposLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'upcoming' && !marketIposData && !isMarketIposLoading && !marketIposError) {
+      loadMarketUpcomingIpos(false);
+    }
+  }, [activeTab]);
+
+  const handleReferenceMarketIpo = (ipo: MarketUpcomingIpo) => {
+    const mapped: UpcomingIpo = {
+      id: ipo.id || ipo.slug,
+      companyName: ipo.companyName,
+      priceBand: ipo.priceBand || '₹0',
+      shares: ipo.lotSize || 1,
+      openingDate: ipo.openingDate || '',
+      closingDate: ipo.closingDate || ipo.openingDate || '',
+      resultDate: ipo.closingDate || ipo.openingDate || '',
+      listingDate: ipo.listingDate || ipo.closingDate || ipo.openingDate || '',
+      status: 'upcoming'
+    };
+    setPreselectedAppIpo(mapped);
+    setIsAddApplicationOpen(true);
+  };
 
   const loadData = async () => {
     setIsLoading(true);
@@ -618,8 +659,219 @@ export const IPODashboardPage: React.FC = () => {
             <section className="ipo-panel">
               <div className="ipo-panel-header">
                 <div>
-                  <h2 className="ipo-panel-title">Upcoming IPOs ({upcomingIpos.length})</h2>
-                  <p className="ipo-panel-sub">Active IPO pipeline (auto-closes after closing day).</p>
+                  <h2 className="ipo-panel-title">
+                    Upcoming IPOs ({marketIposData?.ipos.length ?? 0})
+                  </h2>
+                  <p className="ipo-panel-sub">
+                    {marketIposData
+                      ? `Opening between ${formatShortDate(marketIposData.startDate)} – ${formatShortDate(marketIposData.endDate)} (Current & Next Week, IST)${marketIposData.cached ? ' • Cached' : ''}`
+                      : 'Current week (Monday) through next week (Sunday) in IST.'}
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    icon="refresh"
+                    disabled={isMarketIposLoading}
+                    onClick={() => loadMarketUpcomingIpos(true)}
+                  >
+                    {isMarketIposLoading ? 'Refreshing...' : 'Refresh'}
+                  </Button>
+                </div>
+              </div>
+
+              {isMarketIposLoading ? (
+                <div className="ipo-empty-inline">
+                  <span>Loading upcoming IPOs...</span>
+                </div>
+              ) : marketIposError ? (
+                <div
+                  className="ipo-empty-inline"
+                  style={{ flexDirection: 'column', gap: '0.6rem', color: 'var(--color-error)' }}
+                >
+                  <span>{marketIposError}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => loadMarketUpcomingIpos(true)}
+                  >
+                    Try Again
+                  </Button>
+                </div>
+              ) : !marketIposData || marketIposData.ipos.length === 0 ? (
+                <div className="ipo-empty-inline">
+                  <span>No upcoming IPOs scheduled for this period.</span>
+                </div>
+              ) : (
+                <>
+                  {marketIposData.planNotice && (
+                    <div
+                      style={{
+                        marginBottom: '0.75rem',
+                        padding: '0.55rem 0.85rem',
+                        borderRadius: 'var(--radius-md)',
+                        background: 'rgba(245, 158, 11, 0.12)',
+                        color: '#b45309',
+                        fontSize: '0.8rem',
+                        fontWeight: 600
+                      }}
+                    >
+                      {marketIposData.planNotice}
+                    </div>
+                  )}
+                  {marketIposData.truncatedByLimit && (
+                    <div
+                      style={{
+                        marginBottom: '0.75rem',
+                        padding: '0.55rem 0.85rem',
+                        borderRadius: 'var(--radius-md)',
+                        background: 'rgba(245, 158, 11, 0.12)',
+                        color: '#b45309',
+                        fontSize: '0.8rem',
+                        fontWeight: 600
+                      }}
+                    >
+                      Showing first {marketIposData.ipos.length} IPOs (pagination limit reached).
+                    </div>
+                  )}
+                  <Table
+                    data={marketIposData.ipos}
+                    keyExtractor={(ipo) => ipo.id || ipo.slug}
+                    mobileMode="cards"
+                    columns={[
+                      {
+                        key: 'companyName',
+                        header: 'Company',
+                        priority: 'primary',
+                        render: (ipo) => (
+                          <div>
+                            <div className="ipo-row-primary">{ipo.companyName}</div>
+                            <div className="ipo-row-sub">
+                              {ipo.ipoType}
+                              {ipo.symbol ? ` • ${ipo.symbol}` : ''}
+                            </div>
+                          </div>
+                        )
+                      },
+                      {
+                        key: 'ipoType',
+                        header: 'Type',
+                        render: (ipo) => (
+                          <span
+                            style={{
+                              padding: '2px 8px',
+                              borderRadius: '999px',
+                              fontSize: '0.72rem',
+                              fontWeight: 700,
+                              background:
+                                ipo.ipoType === 'SME'
+                                  ? 'rgba(245, 158, 11, 0.14)'
+                                  : 'rgba(99, 102, 241, 0.14)',
+                              color:
+                                ipo.ipoType === 'SME' ? '#b45309' : 'var(--color-primary)',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            {ipo.ipoType}
+                          </span>
+                        )
+                      },
+                      {
+                        key: 'openingDate',
+                        header: 'Open Date',
+                        render: (ipo) => (
+                          <span style={{ whiteSpace: 'nowrap' }}>
+                            {formatShortDate(ipo.openingDate || undefined)}
+                          </span>
+                        )
+                      },
+                      {
+                        key: 'closingDate',
+                        header: 'Close Date',
+                        render: (ipo) => (
+                          <span style={{ whiteSpace: 'nowrap' }}>
+                            {formatShortDate(ipo.closingDate || undefined)}
+                          </span>
+                        )
+                      },
+                      {
+                        key: 'listingDate',
+                        header: 'Listing Date',
+                        render: (ipo) => (
+                          <span style={{ whiteSpace: 'nowrap' }}>
+                            {ipo.listingDate ? formatShortDate(ipo.listingDate) : '—'}
+                          </span>
+                        )
+                      },
+                      {
+                        key: 'priceBand',
+                        header: 'Price Band',
+                        priority: 'primary',
+                        render: (ipo) => (
+                          <span style={{ whiteSpace: 'nowrap' }}>{ipo.priceBand || '—'}</span>
+                        )
+                      },
+                      {
+                        key: 'lotSize',
+                        header: 'Lot Size',
+                        align: 'right',
+                        numeric: true,
+                        render: (ipo) =>
+                          ipo.lotSize ? `${ipo.lotSize} shares` : '—'
+                      },
+                      {
+                        key: 'issueSize',
+                        header: 'Issue Size',
+                        align: 'right',
+                        render: (ipo) => (
+                          <span style={{ whiteSpace: 'nowrap' }}>{ipo.issueSize || '—'}</span>
+                        )
+                      },
+                      {
+                        key: 'status',
+                        header: 'Status',
+                        render: (ipo) => (
+                          <span
+                            style={{
+                              textTransform: 'capitalize',
+                              fontSize: '0.75rem',
+                              fontWeight: 700,
+                              color: 'var(--color-secondary)',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            {ipo.status}
+                          </span>
+                        )
+                      },
+                      {
+                        key: 'actions',
+                        header: '',
+                        isActions: true,
+                        align: 'right',
+                        render: (ipo) => (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            style={{ padding: '4px 10px', fontSize: '0.75rem', whiteSpace: 'nowrap' }}
+                            onClick={() => handleReferenceMarketIpo(ipo)}
+                          >
+                            Apply
+                          </Button>
+                        )
+                      }
+                    ]}
+                  />
+                </>
+              )}
+            </section>
+
+            <section className="ipo-panel">
+              <div className="ipo-panel-header">
+                <div>
+                  <h2 className="ipo-panel-title">Your Saved Upcoming IPOs ({upcomingIpos.length})</h2>
+                  <p className="ipo-panel-sub">Manually added or imported IPO pipeline (auto-closes after closing day).</p>
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <Button
@@ -975,10 +1227,14 @@ export const IPODashboardPage: React.FC = () => {
 
       <AddApplicationModal
         isOpen={isAddApplicationOpen}
-        onClose={() => setIsAddApplicationOpen(false)}
+        onClose={() => {
+          setIsAddApplicationOpen(false);
+          setPreselectedAppIpo(null);
+        }}
         onSuccess={loadData}
         upcomingIpos={upcomingIpos}
         accounts={accounts}
+        preselectedIpo={preselectedAppIpo}
       />
 
       <AccountDetailModal

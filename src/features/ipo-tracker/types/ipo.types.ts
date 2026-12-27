@@ -53,6 +53,38 @@ export interface UpcomingIpo {
   createdAt?: string;
 }
 
+export interface MarketUpcomingIpo {
+  id: string;
+  slug: string;
+  symbol?: string;
+  companyName: string;
+  ipoType: string;
+  openingDate: string | null;
+  closingDate: string | null;
+  listingDate: string | null;
+  priceBand: string | null;
+  lotSize: number | null;
+  minAmount: number | null;
+  issueSize: string | null;
+  status: string;
+}
+
+export interface MarketUpcomingIposResponse {
+  startDate: string;
+  endDate: string;
+  effectiveStatus?: string;
+  planNotice?: string | null;
+  totalCount: number;
+  pagesFetched: number;
+  totalPages: number;
+  truncatedByLimit: boolean;
+  rateLimited: boolean;
+  cached: boolean;
+  stale?: boolean;
+  fetchedAt: string;
+  ipos: MarketUpcomingIpo[];
+}
+
 export interface AddUpcomingIpoPayload {
   companyName: string;
   priceBand: string;
