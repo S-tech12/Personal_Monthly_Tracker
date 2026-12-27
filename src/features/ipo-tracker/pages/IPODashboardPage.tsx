@@ -18,6 +18,7 @@ import { VoiceCommandModal } from '../components/VoiceCommandModal';
 import { MetricDetailModal } from '../components/MetricDetailModal';
 import type { MetricType } from '../components/MetricDetailModal';
 import { AddUpcomingIpoModal } from '../components/AddUpcomingIpoModal';
+import { UpcomingIpoScreenshotModal } from '../components/UpcomingIpoScreenshotModal';
 import { AddApplicationModal } from '../components/AddApplicationModal';
 import { DailyReturnsPanel } from '../components/DailyReturnsPanel';
 import { ipoService } from '../services/ipoService';
@@ -136,6 +137,7 @@ export const IPODashboardPage: React.FC = () => {
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isQuickResultOpen, setIsQuickResultOpen] = useState(false);
   const [isAddUpcomingIpoOpen, setIsAddUpcomingIpoOpen] = useState(false);
+  const [isUpcomingScreenshotOpen, setIsUpcomingScreenshotOpen] = useState(false);
   const [editingUpcomingIpo, setEditingUpcomingIpo] = useState<UpcomingIpo | null>(null);
   const [isAddApplicationOpen, setIsAddApplicationOpen] = useState(false);
   const [selectedGroupForResult, setSelectedGroupForResult] = useState<IpoGroup | null>(null);
@@ -619,17 +621,27 @@ export const IPODashboardPage: React.FC = () => {
                   <h2 className="ipo-panel-title">Upcoming IPOs ({upcomingIpos.length})</h2>
                   <p className="ipo-panel-sub">Active IPO pipeline (auto-closes after closing day).</p>
                 </div>
-                <Button
-                  type="button"
-                  variant="primary"
-                  icon="add"
-                  onClick={() => {
-                    setEditingUpcomingIpo(null);
-                    setIsAddUpcomingIpoOpen(true);
-                  }}
-                >
-                  Add IPO
-                </Button>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    icon="screenshot_region"
+                    onClick={() => setIsUpcomingScreenshotOpen(true)}
+                  >
+                    Import from screenshot
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    icon="add"
+                    onClick={() => {
+                      setEditingUpcomingIpo(null);
+                      setIsAddUpcomingIpoOpen(true);
+                    }}
+                  >
+                    Add IPO
+                  </Button>
+                </div>
               </div>
 
               {upcomingIpos.length === 0 ? (
@@ -949,6 +961,16 @@ export const IPODashboardPage: React.FC = () => {
         }}
         onSuccess={loadData}
         ipoToEdit={editingUpcomingIpo}
+      />
+
+      <UpcomingIpoScreenshotModal
+        isOpen={isUpcomingScreenshotOpen}
+        onClose={() => setIsUpcomingScreenshotOpen(false)}
+        onSuccess={loadData}
+        onEnterManually={() => {
+          setEditingUpcomingIpo(null);
+          setIsAddUpcomingIpoOpen(true);
+        }}
       />
 
       <AddApplicationModal

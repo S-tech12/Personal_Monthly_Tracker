@@ -13,10 +13,32 @@ import { ipoService } from '../services/ipoService';
 import { CompanyReportView } from '../components/CompanyReportView';
 import { SellSharesModal } from '../components/SellSharesModal';
 import { SoldSharesView } from '../components/SoldSharesView';
-import type { StockAccountSummary, StockHolding } from '../types/ipo.types';
+import { StockPricesScreenshotModal } from '../components/StockPricesScreenshotModal';
+import type { StockAccountSummary, StockHolding, UpdateTodayPricesResult } from '../types/ipo.types';
 import { formatRupees } from '../utils/formatIpo';
 import toast from 'react-hot-toast';
 import '../../../styles/features/ipo-tracker.css';
+
+const checkIstMarketHoursRestricted = (now: Date = new Date()) => {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).formatToParts(now);
+  let hour = Number(parts.find((p) => p.type === 'hour')?.value || '0');
+  if (hour === 24) hour = 0;
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value || '0');
+  const totalMinutes = hour * 60 + minute;
+  const isRestricted = totalMinutes >= 10 * 60 && totalMinutes < 15 * 60 + 30;
+  return {
+    isRestricted,
+    timeLabel: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} IST`
+  };
+};
+
+const MARKET_RESTRICTED_REASON =
+  "Disabled between 10:00 AM IST and 3:30 PM IST. Available again at 3:30 PM IST.";
 
 export const IPOStockAccountsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -33,6 +55,19 @@ export const IPOStockAccountsPage: React.FC = () => {
     companyName: string;
     lots: StockHolding[];
   } | null>(null);
+  const [isPriceScreenshotOpen, setIsPriceScreenshotOpen] = useState(false);
+  const [marketWindow, setMarketWindow] = useState(() => checkIstMarketHoursRestricted());
+  const [isUpdatingTodayPrices, setIsUpdatingTodayPrices] = useState(false);
+  const [previousDayPrompt, setPreviousDayPrompt] = useState<{
+    accountId: string;
+    todayDate: string;
+    previousDate: string;
+    message: string;
+  } | null>(null);
+  const [todayUpdateSummary, setTodayUpdateSummary] = useState<{
+    accountId: string;
+    result: UpdateTodayPricesResult;
+  } | null>(null);
   const [reportCompany, setReportCompany] = useState<string | null>(() => searchParams.get('company'));
   const [reportAccountId, setReportAccountId] = useState<string | null>(() => searchParams.get('crAcc'));
   const [accounts, setAccounts] = useState<StockAccountSummary[]>([]);
@@ -43,6 +78,8 @@ export const IPOStockAccountsPage: React.FC = () => {
   const [isHoldingModalOpen, setIsHoldingModalOpen] = useState(false);
   const [editingHolding, setEditingHolding] = useState<StockHolding | null>(null);
   const [stockName, setStockName] = useState('');
+  const [symbol, setSymbol] = useState('');
+  const [exchange, setExchange] = useState<'NSE' | 'BSE' | ''>('');
   const [quantity, setQuantity] = useState('1');
   const [buyPrice, setBuyPrice] = useState('');
   const [currentPrice, setCurrentPrice] = useState('');
@@ -77,7 +114,76 @@ export const IPOStockAccountsPage: React.FC = () => {
     loadStockAccounts();
   }, []);
 
+  // Re-evaluate 10:00 AM – 3:30 PM IST window dynamically without page reload
+  useEffect(() => {
+    const syncWindow = () => setMarketWindow(checkIstMarketHoursRestricted());
+    syncWindow();
+    const timer = window.setInterval(syncWindow, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const selectedAccount = accounts.find((a) => a.id === selectedAccountId) || null;
+
+  const activeUpdateSummary =
+    selectedAccount && todayUpdateSummary?.accountId === selectedAccount.id
+      ? todayUpdateSummary.result
+      : null;
+
+  const handleUpdateTodayData = async (usePreviousDay = false) => {
+    if (!selectedAccount || isUpdatingTodayPrices) return;
+    if (!usePreviousDay) {
+      const latestWindow = checkIstMarketHoursRestricted();
+      setMarketWindow(latestWindow);
+      if (latestWindow.isRestricted) {
+        toast.error(MARKET_RESTRICTED_REASON);
+        return;
+      }
+    }
+
+    setIsUpdatingTodayPrices(true);
+    setTodayUpdateSummary(null);
+    if (usePreviousDay) setPreviousDayPrompt(null);
+    try {
+      const result = await ipoService.updateAccountTodayPrices(selectedAccount.id, {
+        usePreviousDay
+      });
+      setTodayUpdateSummary({ accountId: selectedAccount.id, result });
+      if (result.accountDetail) {
+        setAccounts((prev) =>
+          prev.map((acc) => (acc.id === selectedAccount.id ? result.accountDetail : acc))
+        );
+      } else {
+        await loadStockAccounts();
+      }
+
+      if (result.missingTodayData && !usePreviousDay) {
+        setPreviousDayPrompt({
+          accountId: selectedAccount.id,
+          todayDate: result.date,
+          previousDate: result.previousDate || 'previous date',
+          message: result.message
+        });
+        return;
+      }
+
+      if (result.updated.length > 0 && result.failed.length === 0 && result.skipped.length === 0) {
+        toast.success(
+          result.message ||
+            (usePreviousDay
+              ? "Previous trading day's stock data has been updated successfully."
+              : "Today's stock data has been updated successfully.")
+        );
+      } else if (result.updated.length > 0) {
+        toast(result.message, { icon: '⚠️' });
+      } else {
+        toast.error(result.message || "Today's closing prices are not yet available. Please try again later.");
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update today's stock data");
+    } finally {
+      setIsUpdatingTodayPrices(false);
+    }
+  };
 
   const totalInvestedAll = accounts.reduce((sum, a) => sum + a.totalInvested, 0);
   const totalReturnsAll = accounts.reduce((sum, a) => sum + a.totalReturns, 0);
@@ -86,6 +192,8 @@ export const IPOStockAccountsPage: React.FC = () => {
   const openAddHolding = () => {
     setEditingHolding(null);
     setStockName('');
+    setSymbol('');
+    setExchange('');
     setQuantity('1');
     setBuyPrice('');
     setCurrentPrice('');
@@ -98,6 +206,9 @@ export const IPOStockAccountsPage: React.FC = () => {
   const openEditHolding = (holding: StockHolding) => {
     setEditingHolding(holding);
     setStockName(holding.stockName);
+    setSymbol((holding.symbol || '').toUpperCase());
+    const upperEx = (holding.exchange || '').toUpperCase();
+    setExchange(upperEx === 'NSE' || upperEx === 'BSE' ? upperEx : '');
     setQuantity(String(holding.quantity));
     setBuyPrice(String(holding.buyPrice));
     setCurrentPrice(String(holding.currentPrice));
@@ -116,8 +227,21 @@ export const IPOStockAccountsPage: React.FC = () => {
     const buy = Number(buyPrice);
     const curr = Number(currentPrice === '' ? buyPrice : currentPrice);
 
+    const cleanSymbol = symbol.trim().toUpperCase();
     if (!stockName.trim()) {
       toast.error('Please enter a stock name');
+      return;
+    }
+    if (!cleanSymbol) {
+      toast.error('Please enter the official Stock Symbol (e.g. RELIANCE, TCS, AONESTEELS)');
+      return;
+    }
+    if (!/^[A-Z0-9][A-Z0-9._&-]{0,24}$/.test(cleanSymbol)) {
+      toast.error('Stock Symbol can only contain letters, numbers, ., _, &, or -');
+      return;
+    }
+    if (exchange !== 'NSE' && exchange !== 'BSE') {
+      toast.error('Please select a Stock Exchange (NSE or BSE)');
       return;
     }
     if (!Number.isFinite(qty) || qty < 1) {
@@ -134,6 +258,8 @@ export const IPOStockAccountsPage: React.FC = () => {
       if (editingHolding) {
         await ipoService.updateStockHolding(editingHolding.id, {
           stockName: stockName.trim(),
+          symbol: cleanSymbol,
+          exchange,
           quantity: qty,
           buyPrice: buy,
           currentPrice: curr,
@@ -146,6 +272,8 @@ export const IPOStockAccountsPage: React.FC = () => {
         await ipoService.addStockHolding({
           accountId: selectedAccount.id,
           stockName: stockName.trim(),
+          symbol: cleanSymbol,
+          exchange,
           quantity: qty,
           buyPrice: buy,
           currentPrice: curr,
@@ -390,6 +518,17 @@ export const IPOStockAccountsPage: React.FC = () => {
           accountName={sellTarget.accountName}
           companyName={sellTarget.companyName}
           lots={sellTarget.lots}
+          onSuccess={loadStockAccounts}
+        />
+      )}
+
+      {selectedAccount && (
+        <StockPricesScreenshotModal
+          isOpen={isPriceScreenshotOpen}
+          onClose={() => setIsPriceScreenshotOpen(false)}
+          accountId={selectedAccount.id}
+          accountName={selectedAccount.nickname}
+          defaultCompanies={Array.from(new Set(selectedAccount.holdings.map((h) => h.stockName)))}
           onSuccess={loadStockAccounts}
         />
       )}
@@ -678,10 +817,134 @@ export const IPOStockAccountsPage: React.FC = () => {
                       {selectedAccount.brokerName} • Ledger Balance: {formatRupees(selectedAccount.balance)}
                     </p>
                   </div>
-                  <Button variant="primary" icon="add" onClick={openAddHolding}>
-                    Add Stock
-                  </Button>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <Button
+                      variant="outline"
+                      icon="sync"
+                      disabled={marketWindow.isRestricted || isUpdatingTodayPrices || selectedAccount.holdings.length === 0}
+                      title={
+                        marketWindow.isRestricted
+                          ? MARKET_RESTRICTED_REASON
+                          : selectedAccount.holdings.length === 0
+                            ? 'Add stocks to this account first'
+                            : "Fetch today's closing prices from TejHQ (NSE/BSE)"
+                      }
+                      onClick={() => handleUpdateTodayData(false)}
+                    >
+                      {isUpdatingTodayPrices ? 'Updating...' : "Update Today's Data"}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      icon="screenshot_region"
+                      onClick={() => setIsPriceScreenshotOpen(true)}
+                    >
+                      Import from screenshot
+                    </Button>
+                    <Button variant="primary" icon="add" onClick={openAddHolding}>
+                      Add Stock
+                    </Button>
+                  </div>
                 </div>
+
+                {marketWindow.isRestricted && (
+                  <div
+                    style={{
+                      padding: '0.6rem 0.85rem',
+                      borderRadius: 'var(--radius-md)',
+                      background: 'rgba(245, 158, 11, 0.12)',
+                      color: '#b45309',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      marginBottom: '0.9rem'
+                    }}
+                  >
+                    &ldquo;Update Today&apos;s Data&rdquo; is disabled between 10:00 AM IST and 3:30 PM IST (current: {marketWindow.timeLabel}). It will enable automatically at 3:30 PM IST.
+                  </div>
+                )}
+
+                {isUpdatingTodayPrices && (
+                  <div
+                    style={{
+                      padding: '0.65rem 0.9rem',
+                      borderRadius: 'var(--radius-md)',
+                      background: 'var(--color-surface-container)',
+                      color: 'var(--color-on-surface-variant)',
+                      fontSize: '0.82rem',
+                      fontWeight: 600,
+                      marginBottom: '0.9rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.5rem'
+                    }}
+                  >
+                    Fetching today&apos;s closing prices for {new Set(selectedAccount.holdings.map((h) => h.stockName.trim().toLowerCase())).size} stock(s) in {selectedAccount.nickname}...
+                  </div>
+                )}
+
+                {activeUpdateSummary && !isUpdatingTodayPrices && (
+                  <div
+                    style={{
+                      padding: '0.75rem 0.95rem',
+                      borderRadius: 'var(--radius-md)',
+                      background: 'var(--color-surface-container)',
+                      border: `1px solid ${
+                        activeUpdateSummary.failed.length === 0 && activeUpdateSummary.skipped.length === 0 && activeUpdateSummary.updated.length > 0
+                          ? 'color-mix(in srgb, var(--color-secondary) 45%, transparent)'
+                          : 'var(--color-outline-variant)'
+                      }`,
+                      fontSize: '0.82rem',
+                      marginBottom: '1rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.45rem'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                      <strong style={{ color: 'var(--color-on-surface)' }}>
+                        {activeUpdateSummary.message} ({activeUpdateSummary.date})
+                      </strong>
+                      <button
+                        type="button"
+                        onClick={() => setTodayUpdateSummary(null)}
+                        aria-label="Dismiss update summary"
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'var(--color-on-surface-variant)',
+                          cursor: 'pointer',
+                          fontSize: '0.8rem',
+                          fontWeight: 600
+                        }}
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                    {activeUpdateSummary.updated.length > 0 && (
+                      <div style={{ color: 'var(--color-secondary)' }}>
+                        Updated ({activeUpdateSummary.updated.length}):{' '}
+                        {activeUpdateSummary.updated
+                          .map((u) => `${u.stockName} (${u.exchange.toUpperCase()}:${u.symbol}) → ${formatRupees(u.close)} (${u.date})`)
+                          .join(' • ')}
+                      </div>
+                    )}
+                    {activeUpdateSummary.failed.length > 0 && (
+                      <div style={{ color: 'var(--color-error)' }}>
+                        Failed ({activeUpdateSummary.failed.length}):{' '}
+                        {activeUpdateSummary.failed
+                          .map((f) => `${f.stockName} (${f.exchange.toUpperCase()}:${f.symbol}) — ${f.reason}`)
+                          .join(' • ')}
+                      </div>
+                    )}
+                    {activeUpdateSummary.skipped.length > 0 && (
+                      <div style={{ color: '#b45309' }}>
+                        Skipped ({activeUpdateSummary.skipped.length}):{' '}
+                        {activeUpdateSummary.skipped
+                          .map((s) => `${s.stockName} — ${s.reason}`)
+                          .join(' • ')}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* 3 Detailed Metric Boxes: Invested, Total Returns, Net Profit */}
                 <div
@@ -768,13 +1031,42 @@ export const IPOStockAccountsPage: React.FC = () => {
                     data={selectedAccount.holdings}
                     keyExtractor={(h) => h.id}
                     mobileMode="priority"
-                    stickyFirstColumn
                     columns={[
                       {
                         key: 'stockName',
                         header: 'Stock',
                         priority: 'primary',
-                        render: (h) => <span style={{ fontWeight: 600 }}>{h.stockName}</span>
+                        render: (h) => (
+                          <div style={{ fontWeight: 600, minWidth: '140px', whiteSpace: 'normal', lineHeight: 1.3 }}>
+                            {h.stockName}
+                          </div>
+                        )
+                      },
+                      {
+                        key: 'symbol',
+                        header: 'Symbol',
+                        render: (h) =>
+                          h.symbol ? (
+                            <span style={{ fontWeight: 600, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                              {h.symbol}
+                            </span>
+                          ) : (
+                            <span style={{ color: '#b45309', fontSize: '0.78rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                              Not Set
+                            </span>
+                          )
+                      },
+                      {
+                        key: 'exchange',
+                        header: 'Exchange',
+                        render: (h) =>
+                          h.exchange ? (
+                            <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{h.exchange}</span>
+                          ) : (
+                            <span style={{ color: '#b45309', fontSize: '0.78rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                              Not Set
+                            </span>
+                          )
                       },
                       {
                         key: 'netPnl',
@@ -788,6 +1080,7 @@ export const IPOStockAccountsPage: React.FC = () => {
                             <span
                               style={{
                                 fontWeight: 700,
+                                whiteSpace: 'nowrap',
                                 color: pnl >= 0 ? 'var(--color-secondary)' : 'var(--color-error)'
                               }}
                             >
@@ -803,7 +1096,7 @@ export const IPOStockAccountsPage: React.FC = () => {
                         align: 'right',
                         numeric: true,
                         priority: 'high',
-                        render: (h) => formatRupees(h.investedAmount)
+                        render: (h) => <span style={{ whiteSpace: 'nowrap' }}>{formatRupees(h.investedAmount)}</span>
                       },
                       {
                         key: 'currentValue',
@@ -811,19 +1104,22 @@ export const IPOStockAccountsPage: React.FC = () => {
                         align: 'right',
                         numeric: true,
                         priority: 'high',
-                        render: (h) => formatRupees(h.currentValue)
+                        render: (h) => <span style={{ whiteSpace: 'nowrap' }}>{formatRupees(h.currentValue)}</span>
                       },
                       {
                         key: 'date',
-                        header: 'Date',
-                        render: (h) =>
-                          h.purchaseDate || h.createdAt
-                            ? new Date(h.purchaseDate || h.createdAt!).toLocaleDateString('en-IN', {
-                                day: '2-digit',
-                                month: 'short',
-                                year: 'numeric'
-                              })
-                            : '-'
+                        header: 'Buy Date',
+                        render: (h) => (
+                          <span style={{ whiteSpace: 'nowrap' }}>
+                            {h.purchaseDate || h.createdAt
+                              ? new Date(h.purchaseDate || h.createdAt!).toLocaleDateString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric'
+                                })
+                              : '-'}
+                          </span>
+                        )
                       },
                       {
                         key: 'quantity',
@@ -836,19 +1132,35 @@ export const IPOStockAccountsPage: React.FC = () => {
                         header: 'Buy Price',
                         align: 'right',
                         numeric: true,
-                        render: (h) => formatRupees(h.buyPrice)
+                        render: (h) => <span style={{ whiteSpace: 'nowrap' }}>{formatRupees(h.buyPrice)}</span>
                       },
                       {
                         key: 'currentPrice',
                         header: 'Current / Sell',
                         align: 'right',
                         numeric: true,
-                        render: (h) => formatRupees(h.currentPrice)
+                        render: (h) => (
+                          <div style={{ whiteSpace: 'nowrap', lineHeight: 1.25 }}>
+                            <div style={{ fontWeight: 700 }}>{formatRupees(h.currentPrice)}</div>
+                            {h.latestPriceDate && (
+                              <div style={{ fontSize: '0.68rem', color: 'var(--color-on-surface-variant)' }}>
+                                as of{' '}
+                                {new Date(`${h.latestPriceDate}T00:00:00+05:30`).toLocaleDateString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric'
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )
                       },
                       {
                         key: 'status',
                         header: 'Status',
-                        render: (h) => <span style={{ textTransform: 'capitalize' }}>{h.status}</span>
+                        render: (h) => (
+                          <span style={{ textTransform: 'capitalize', whiteSpace: 'nowrap' }}>{h.status}</span>
+                        )
                       },
                       {
                         key: 'actions',
@@ -956,9 +1268,51 @@ export const IPOStockAccountsPage: React.FC = () => {
               className="sheet-input"
               value={stockName}
               onChange={(e) => setStockName(e.target.value)}
-              placeholder="e.g. Waaree Energies"
+              placeholder="e.g. A-One Steels India Limited"
               required
             />
+          </div>
+
+          {editingHolding && (!editingHolding.symbol || !editingHolding.exchange) && (
+            <div
+              style={{
+                padding: '0.6rem 0.85rem',
+                borderRadius: 'var(--radius-md)',
+                background: 'rgba(245, 158, 11, 0.14)',
+                color: '#b45309',
+                fontSize: '0.8rem',
+                fontWeight: 600
+              }}
+            >
+              Stock Symbol or Exchange is not set for this legacy holding. Enter the official NSE/BSE details below so &ldquo;Update Today&apos;s Data&rdquo; can fetch its closing price.
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '0.75rem' }}>
+            <div className="sheet-field">
+              <label className="sheet-label">Stock Symbol *</label>
+              <input
+                type="text"
+                className="sheet-input"
+                value={symbol}
+                onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                placeholder="RELIANCE, TCS, HDFCBANK, AONESTEELS"
+                required
+              />
+            </div>
+            <div className="sheet-field">
+              <label className="sheet-label">Stock Exchange *</label>
+              <select
+                className="sheet-input"
+                value={exchange}
+                onChange={(e) => setExchange(e.target.value as 'NSE' | 'BSE' | '')}
+                required
+              >
+                <option value="">Select exchange</option>
+                <option value="NSE">NSE</option>
+                <option value="BSE">BSE</option>
+              </select>
+            </div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
@@ -1205,6 +1559,52 @@ export const IPOStockAccountsPage: React.FC = () => {
           onSuccess={loadStockAccounts}
         />
       )}
+
+      {selectedAccount && (
+        <StockPricesScreenshotModal
+          isOpen={isPriceScreenshotOpen}
+          onClose={() => setIsPriceScreenshotOpen(false)}
+          accountId={selectedAccount.id}
+          accountName={selectedAccount.nickname}
+          defaultCompanies={Array.from(new Set(selectedAccount.holdings.map((h) => h.stockName)))}
+          onSuccess={loadStockAccounts}
+        />
+      )}
+
+      {/* Fallback confirmation modal when today's closing data is not yet available */}
+      <Modal
+        isOpen={Boolean(previousDayPrompt)}
+        onClose={() => setPreviousDayPrompt(null)}
+        title="Today's Data Not Available"
+        size="sm"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--color-on-surface)', lineHeight: 1.5 }}>
+            Today&apos;s closing price data (<strong>{previousDayPrompt?.todayDate}</strong>) has not come yet.
+          </p>
+          <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--color-on-surface-variant)', lineHeight: 1.5 }}>
+            Would you like to update using yesterday&apos;s closing data (<strong>{previousDayPrompt?.previousDate}</strong>) or the latest previous trading day&apos;s data?
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPreviousDayPrompt(null)}
+              disabled={isUpdatingTodayPrices}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => handleUpdateTodayData(true)}
+              disabled={isUpdatingTodayPrices}
+            >
+              {isUpdatingTodayPrices ? 'Updating...' : 'Update Previous Data'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <BottomNav navItems={MAIN_NAV_ITEMS} />
     </div>

@@ -595,7 +595,6 @@ export const DashboardPage: React.FC = () => {
           onOpenVoiceModal={() => handleOpenVoiceInput()}
           onOpenManualEntry={() => setIsManualEntryModalOpen(true)}
           onOpenWithdrawMoney={() => setIsWithdrawModalOpen(true)}
-          onSendReport={handleSendReport}
           onQuickPrompt={handleOpenVoiceInput}
         />
       </Section>

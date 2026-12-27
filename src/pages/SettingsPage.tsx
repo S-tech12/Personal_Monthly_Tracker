@@ -13,6 +13,7 @@ import { MAIN_NAV_ITEMS } from '../constants/navigation';
 import { Loader } from '../components/common/Loader';
 import { Section } from '../components/layout/Section';
 import { BackToTop } from '../components/layout/BackToTop';
+import { AiUsageDiagnosticsCard } from '../components/settings/AiUsageDiagnosticsCard';
 import { webauthnService } from '../services/webauthnService';
 import type { RegisteredDevice } from '../services/webauthnService';
 import { useAuth } from '../hooks/useAuth';
@@ -468,6 +469,18 @@ export const SettingsPage: React.FC = () => {
               </>
             )}
           </div>
+        </div>
+      </Section>
+
+      <Section>
+        <div className="settings-card">
+          <h2 style={{ margin: '0 0 4px', fontSize: '1.05rem', fontWeight: 800 }}>
+            AI Screenshot Import Usage
+          </h2>
+          <p style={{ margin: '0 0 0.85rem', fontSize: '0.84rem', color: 'var(--color-on-surface-muted)' }}>
+            Monitor daily free-tier Gemini reads and test model connectivity
+          </p>
+          <AiUsageDiagnosticsCard />
         </div>
       </Section>
 
