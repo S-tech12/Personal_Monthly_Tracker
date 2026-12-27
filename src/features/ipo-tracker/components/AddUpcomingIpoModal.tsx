@@ -11,13 +11,23 @@ interface AddUpcomingIpoModalProps {
   onClose: () => void;
   onSuccess: () => void;
   ipoToEdit?: UpcomingIpo | null;
+  initialValues?: {
+    companyName?: string;
+    priceBand?: string;
+    shares?: number | string;
+    openingDate?: string;
+    closingDate?: string;
+    resultDate?: string;
+    listingDate?: string;
+  } | null;
 }
 
 export const AddUpcomingIpoModal: React.FC<AddUpcomingIpoModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
-  ipoToEdit = null
+  ipoToEdit = null,
+  initialValues = null
 }) => {
   const today = getTodayDateString();
 
@@ -40,6 +50,14 @@ export const AddUpcomingIpoModal: React.FC<AddUpcomingIpoModalProps> = ({
       setClosingDate(ipoToEdit.closingDate);
       setResultDate(ipoToEdit.resultDate);
       setListingDate(ipoToEdit.listingDate);
+    } else if (initialValues) {
+      setCompanyName(initialValues.companyName || '');
+      setPriceBand(initialValues.priceBand || '');
+      setShares(initialValues.shares ? String(initialValues.shares) : '');
+      setOpeningDate(initialValues.openingDate || addDaysToDate(today, 1));
+      setClosingDate(initialValues.closingDate || addDaysToDate(today, 3));
+      setResultDate(initialValues.resultDate || addDaysToDate(today, 5));
+      setListingDate(initialValues.listingDate || addDaysToDate(today, 7));
     } else {
       setCompanyName('');
       setPriceBand('');

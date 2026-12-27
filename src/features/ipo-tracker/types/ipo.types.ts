@@ -140,9 +140,12 @@ export interface StockHolding {
   _id?: string;
   accountId: string;
   stockName: string;
+  symbol?: string;
+  exchange?: 'NSE' | 'BSE' | '';
   quantity: number;
   buyPrice: number;
   currentPrice: number;
+  latestPriceDate?: string | null;
   investedAmount: number;
   currentValue: number;
   status: 'holding' | 'sold';
@@ -163,12 +166,46 @@ export interface StockAccountSummary extends Account {
 export interface AddStockHoldingPayload {
   accountId: string;
   stockName: string;
+  symbol: string;
+  exchange: 'NSE' | 'BSE';
   quantity: number;
   buyPrice: number;
   currentPrice: number;
   status?: 'holding' | 'sold';
   date?: string;
   notes?: string;
+}
+
+export interface UpdateTodayPricesResult {
+  date: string;
+  previousDate?: string;
+  usedPreviousDay?: boolean;
+  missingTodayData?: boolean;
+  isWeekend: boolean;
+  totalStocks: number;
+  updated: {
+    stockName: string;
+    symbol: string;
+    exchange: string;
+    date: string;
+    close: number;
+  }[];
+  failed: {
+    stockName: string;
+    symbol: string;
+    exchange: string;
+    code: string;
+    reason: string;
+  }[];
+  skipped: {
+    stockName: string;
+    symbol: string;
+    exchange: string;
+    code: string;
+    reason: string;
+  }[];
+  message: string;
+  accountDetail: StockAccountSummary;
 }
 
 export interface StockTransactionPayload {

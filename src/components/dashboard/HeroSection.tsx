@@ -8,7 +8,6 @@ interface HeroSectionProps {
   onOpenVoiceModal: () => void;
   onOpenManualEntry: () => void;
   onOpenWithdrawMoney: () => void;
-  onSendReport: () => void;
   onQuickPrompt?: (promptText: string) => void;
 }
 
@@ -22,7 +21,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onOpenVoiceModal,
   onOpenManualEntry,
   onOpenWithdrawMoney,
-  onSendReport,
   onQuickPrompt
 }) => {
   return (
@@ -58,16 +56,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               <span className="material-symbols-outlined">account_balance_wallet</span>
               <span>View Budgets</span>
             </Link>
-
-            <button 
-              type="button" 
-              onClick={onSendReport} 
-              className="hero-ghost-btn"
-              title="Email this month's expense report"
-            >
-              <span className="material-symbols-outlined">mail</span>
-              <span>Email Report</span>
-            </button>
           </div>
         </div>
 

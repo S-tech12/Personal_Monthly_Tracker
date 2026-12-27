@@ -12,6 +12,7 @@ import type {
   StockAccountSummary,
   StockHolding,
   AddStockHoldingPayload,
+  UpdateTodayPricesResult,
   StockTransactionPayload,
   DailyReturnEntryInput,
   DailyReturnEntry,
@@ -510,9 +511,9 @@ class IpoService {
 
     const savedList: IpoApplication[] = Array.isArray(json.data)
       ? json.data.map((a: any) => ({
-          ...a,
-          id: a._id || a.id
-        }))
+        ...a,
+        id: a._id || a.id
+      }))
       : [];
 
     for (const app of savedList) {
@@ -1600,6 +1601,213 @@ class IpoService {
     });
     const json = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(json.message || 'Failed to email Profit & Loss Summary');
+    return json.data;
+  }
+
+  // --- AI SCREENSHOT IMPORT & DIAGNOSTICS ---
+
+  public async warmupHealth(): Promise<void> {
+    await fetch(`${API_URL}/health`, { method: 'GET' }).catch(() => { });
+  }
+
+  public async getAiUsage(): Promise<{
+    date: string;
+    todayUsedByUser: number;
+    dailyLimitPerUser: number;
+    totalAppToday: number;
+    byModel: Record<string, number>;
+    models: { chain?: string[]; primary: string; fallback: string };
+    circuitBreaker?: Record<string, { consecutiveFailures: number; coolingDown: boolean; cooldownRemainingSec: number }>;
+    lastError: { message: string; model: string; quotaName: string; retryAfter: string; at: string } | null;
+  }> {
+    const response = await fetch(`${API_URL}/ipo/ai/usage`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to load AI usage');
+    return json.data;
+  }
+
+  public async getAiExtractionStatus(requestId: string): Promise<{
+    message: string;
+    model: string;
+    attempt: number;
+    maxAttempts: number;
+  } | null> {
+    const response = await fetch(`${API_URL}/ipo/ai/status/${encodeURIComponent(requestId)}`, {
+      method: 'GET',
+      credentials: 'include'
+    }).catch(() => null);
+    if (!response || !response.ok) return null;
+    const json = await response.json().catch(() => ({}));
+    return json.data || null;
+  }
+
+  public async testAiConnection(): Promise<{
+    results: { model: string; ok: boolean; timeMs: number; message: string }[];
+  }> {
+    const response = await fetch(`${API_URL}/ipo/ai/test-connection`, {
+      method: 'POST',
+      credentials: 'include'
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to test AI connection');
+    return json.data;
+  }
+
+  private sanitizeAiError(json: any, fallback: string): Error {
+    const rawMsg = String(json?.message || fallback || 'Failed to read screenshot');
+    const cleanMsg = rawMsg.trim().startsWith('{')
+      ? "Google's AI is busy right now. Please try again in a minute, or enter the details manually."
+      : rawMsg;
+    const err: any = new Error(cleanMsg);
+    err.errorCode = json?.data?.errorCode || 'AI_ERROR';
+    return err;
+  }
+
+  public async extractUpcomingIpoScreenshots(
+    files: File[],
+    signal?: AbortSignal,
+    requestId?: string
+  ): Promise<{ rows: any[]; modelUsed: string; attemptsUsed?: number; cached: boolean }> {
+    const form = new FormData();
+    files.forEach((f) => form.append('images', f));
+    const response = await fetch(`${API_URL}/ipo/extract/upcoming-ipo`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: requestId ? { 'x-ai-request-id': requestId } : undefined,
+      body: form,
+      signal
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw this.sanitizeAiError(json, 'Failed to read screenshot');
+    return json.data;
+  }
+
+  public async saveUpcomingIposBulk(items: any[]): Promise<any[]> {
+    const response = await fetch(`${API_URL}/ipo/upcoming/bulk`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ items })
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to add selected IPOs');
+    return json.data || [];
+  }
+
+  public async extractDailyReturnsScreenshots(
+    files: File[],
+    meta?: { accountIds?: string[]; dates?: string[] },
+    signal?: AbortSignal,
+    requestId?: string
+  ): Promise<{
+    summaryRows: any[];
+    companyRows: any[];
+    marketHoursWarning: string | null;
+    modelUsed: string;
+    attemptsUsed?: number;
+    cached: boolean;
+  }> {
+    const form = new FormData();
+    files.forEach((f) => form.append('images', f));
+    if (meta?.accountIds) form.append('accountIds', JSON.stringify(meta.accountIds));
+    if (meta?.dates) form.append('dates', JSON.stringify(meta.dates));
+    const response = await fetch(`${API_URL}/ipo/extract/daily-returns`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: requestId ? { 'x-ai-request-id': requestId } : undefined,
+      body: form,
+      signal
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw this.sanitizeAiError(json, 'Failed to read screenshots');
+    return json.data;
+  }
+
+  public async saveDailyReturnsImport(payload: {
+    entries: { accountId: string; date: string; totalInvested: number; totalReturns: number; oneDayReturns: number }[];
+    companyPrices: { accountId: string; company: string; date: string; price: number }[];
+    savePrices: boolean;
+    learnedAliases: { readName: string; targetCompany: string }[];
+  }): Promise<any> {
+    const response = await fetch(`${API_URL}/ipo/daily-returns/import-save`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to save imported daily returns');
+    window.dispatchEvent(new CustomEvent('ipo-balances-updated'));
+    return json.data;
+  }
+
+  public async extractStockPricesScreenshot(
+    files: File[],
+    meta: { accountId: string; date?: string },
+    signal?: AbortSignal,
+    requestId?: string
+  ): Promise<{
+    accountId: string;
+    accountName: string;
+    date: string;
+    availableCompanies: string[];
+    rows: any[];
+    marketHoursWarning: string | null;
+    modelUsed: string;
+    attemptsUsed?: number;
+    cached: boolean;
+  }> {
+    const form = new FormData();
+    files.forEach((f) => form.append('images', f));
+    form.append('accountId', meta.accountId);
+    if (meta.date) form.append('date', meta.date);
+    const response = await fetch(`${API_URL}/ipo/extract/stock-prices`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: requestId ? { 'x-ai-request-id': requestId } : undefined,
+      body: form,
+      signal
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw this.sanitizeAiError(json, 'Failed to read screenshot');
+    return json.data;
+  }
+
+  public async saveStockPricesBulk(payload: {
+    accountId: string;
+    prices: { company: string; date: string; price: number }[];
+    learnedAliases: { readName: string; targetCompany: string }[];
+  }): Promise<{ savedCount: number }> {
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/prices/bulk`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(json.message || 'Failed to save share prices');
+    window.dispatchEvent(new CustomEvent('ipo-balances-updated'));
+    return json.data;
+  }
+
+  public async updateAccountTodayPrices(
+    accountId: string,
+    options?: { usePreviousDay?: boolean }
+  ): Promise<UpdateTodayPricesResult> {
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/${accountId}/update-today-prices`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ usePreviousDay: Boolean(options?.usePreviousDay) })
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || "Failed to update today's stock data");
+    }
+    window.dispatchEvent(new CustomEvent('ipo-balances-updated'));
     return json.data;
   }
 }
