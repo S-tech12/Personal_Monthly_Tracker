@@ -12,6 +12,7 @@ interface AddApplicationModalProps {
   onSuccess: () => void;
   upcomingIpos?: UpcomingIpo[];
   accounts?: AccountWithDerived[];
+  preselectedIpo?: UpcomingIpo | null;
 }
 
 export const AddApplicationModal: React.FC<AddApplicationModalProps> = ({
@@ -19,7 +20,8 @@ export const AddApplicationModal: React.FC<AddApplicationModalProps> = ({
   onClose,
   onSuccess,
   upcomingIpos: initialUpcoming,
-  accounts: initialAccounts
+  accounts: initialAccounts,
+  preselectedIpo
 }) => {
   const [upcomingList, setUpcomingList] = useState<UpcomingIpo[]>(initialUpcoming || []);
   const [accountsList, setAccountsList] = useState<AccountWithDerived[]>(initialAccounts || []);
@@ -43,11 +45,18 @@ export const AddApplicationModal: React.FC<AddApplicationModalProps> = ({
         initialAccounts && initialAccounts.length > 0 ? Promise.resolve(initialAccounts) : ipoService.getAccounts()
       ]);
 
-      setUpcomingList(ipos);
+      const mergedIpos = [...ipos];
+      if (preselectedIpo && !mergedIpos.some((i) => i.id === preselectedIpo.id)) {
+        mergedIpos.unshift(preselectedIpo);
+      }
+
+      setUpcomingList(mergedIpos);
       setAccountsList(accs);
 
-      if (ipos.length > 0) {
-        setSelectedIpoId(ipos[0].id);
+      if (preselectedIpo) {
+        setSelectedIpoId(preselectedIpo.id);
+      } else if (mergedIpos.length > 0) {
+        setSelectedIpoId(mergedIpos[0].id);
       }
       setSelectedLotsByAccount({});
       setBulkLots(1);
