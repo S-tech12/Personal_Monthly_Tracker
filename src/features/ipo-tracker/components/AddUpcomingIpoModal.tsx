@@ -145,7 +145,14 @@ export const AddUpcomingIpoModal: React.FC<AddUpcomingIpoModalProps> = ({
         toast.success(`${companyName.trim()} updated`);
       } else {
         await ipoService.addUpcomingIpo(payload);
-        toast.success(`${companyName.trim()} added to Upcoming IPOs`);
+        if (closingDate < today) {
+          toast(
+            `${companyName.trim()} was saved, but its closing date (${closingDate}) has already passed — it is automatically marked closed and hidden from active Upcoming IPOs.`,
+            { icon: '⚠️', duration: 6000 }
+          );
+        } else {
+          toast.success(`${companyName.trim()} added to Upcoming IPOs`);
+        }
       }
 
       handleReset();

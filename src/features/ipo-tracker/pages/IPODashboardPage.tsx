@@ -28,7 +28,6 @@ import type {
   IpoGroup,
   IpoSummaryStats,
   UpcomingIpo,
-  MarketUpcomingIpo,
   MarketUpcomingIposResponse
 } from '../types/ipo.types';
 import { formatRupees, formatShortDate, getRelativeDateLabel } from '../utils/formatIpo';
@@ -138,7 +137,6 @@ export const IPODashboardPage: React.FC = () => {
   const [marketIposData, setMarketIposData] = useState<MarketUpcomingIposResponse | null>(null);
   const [isMarketIposLoading, setIsMarketIposLoading] = useState(false);
   const [marketIposError, setMarketIposError] = useState<string | null>(null);
-  const [preselectedAppIpo, setPreselectedAppIpo] = useState<UpcomingIpo | null>(null);
   const [selectedMetricForModal, setSelectedMetricForModal] = useState<MetricType | null>(null);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isQuickResultOpen, setIsQuickResultOpen] = useState(false);
@@ -169,22 +167,6 @@ export const IPODashboardPage: React.FC = () => {
       loadMarketUpcomingIpos(false);
     }
   }, [activeTab]);
-
-  const handleReferenceMarketIpo = (ipo: MarketUpcomingIpo) => {
-    const mapped: UpcomingIpo = {
-      id: ipo.id || ipo.slug,
-      companyName: ipo.companyName,
-      priceBand: ipo.priceBand || '₹0',
-      shares: ipo.lotSize || 1,
-      openingDate: ipo.openingDate || '',
-      closingDate: ipo.closingDate || ipo.openingDate || '',
-      resultDate: ipo.closingDate || ipo.openingDate || '',
-      listingDate: ipo.listingDate || ipo.closingDate || ipo.openingDate || '',
-      status: 'upcoming'
-    };
-    setPreselectedAppIpo(mapped);
-    setIsAddApplicationOpen(true);
-  };
 
   const loadData = async () => {
     setIsLoading(true);
@@ -844,22 +826,6 @@ export const IPODashboardPage: React.FC = () => {
                             {ipo.status}
                           </span>
                         )
-                      },
-                      {
-                        key: 'actions',
-                        header: '',
-                        isActions: true,
-                        align: 'right',
-                        render: (ipo) => (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            style={{ padding: '4px 10px', fontSize: '0.75rem', whiteSpace: 'nowrap' }}
-                            onClick={() => handleReferenceMarketIpo(ipo)}
-                          >
-                            Apply
-                          </Button>
-                        )
                       }
                     ]}
                   />
@@ -1227,14 +1193,10 @@ export const IPODashboardPage: React.FC = () => {
 
       <AddApplicationModal
         isOpen={isAddApplicationOpen}
-        onClose={() => {
-          setIsAddApplicationOpen(false);
-          setPreselectedAppIpo(null);
-        }}
+        onClose={() => setIsAddApplicationOpen(false)}
         onSuccess={loadData}
         upcomingIpos={upcomingIpos}
         accounts={accounts}
-        preselectedIpo={preselectedAppIpo}
       />
 
       <AccountDetailModal
