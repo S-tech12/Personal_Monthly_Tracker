@@ -236,6 +236,13 @@ export interface UpdateTodayPricesResult {
     code: string;
     reason: string;
   }[];
+  dailyReturn?: {
+    id: string;
+    date: string;
+    totalInvested: number;
+    totalReturns: number;
+    oneDayReturns: number;
+  } | null;
   message: string;
   accountDetail: StockAccountSummary;
 }

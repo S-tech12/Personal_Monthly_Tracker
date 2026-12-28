@@ -1191,6 +1191,73 @@ class IpoService {
     URL.revokeObjectURL(url);
   }
 
+  public async saveFinalStatementSnapshot(payload: {
+    date: string;
+    includeCash: boolean;
+  }): Promise<any> {
+    const response = await fetch(`${API_URL}/ipo/final-statement/snapshot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to save Final Statement snapshot');
+    }
+    return json.data;
+  }
+
+  public async getFinalStatementSnapshots(params?: {
+    from?: string;
+    to?: string;
+  }): Promise<{ from: string; to: string; snapshots: any[] }> {
+    const qs = new URLSearchParams();
+    if (params?.from) qs.set('from', params.from);
+    if (params?.to) qs.set('to', params.to);
+    const queryStr = qs.toString() ? `?${qs.toString()}` : '';
+    const response = await fetch(`${API_URL}/ipo/final-statement/snapshots${queryStr}`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to load Final Statement history');
+    }
+    return json.data;
+  }
+
+  public async downloadFinalStatementHistoryPdf(params: {
+    mode: 'current_month' | 'custom';
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<void> {
+    const qs = new URLSearchParams({ mode: params.mode });
+    if (params.mode === 'custom') {
+      if (params.fromDate) qs.set('from', params.fromDate);
+      if (params.toDate) qs.set('to', params.toDate);
+    }
+    const response = await fetch(`${API_URL}/ipo/final-statement/history-pdf?${qs.toString()}`, {
+      method: 'GET',
+      credentials: 'include'
+    });
+    if (!response.ok) {
+      const json = await response.json().catch(() => ({}));
+      throw new Error(json.message || 'Failed to download date-wise Final Statement PDF');
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const disp = response.headers.get('Content-Disposition') || '';
+    const match = disp.match(/filename="([^"]+)"/i);
+    link.download = match ? match[1] : `Final_Statement_History_${new Date().toISOString().slice(0, 10)}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
   // --- COMPANY REPORT & PRICE HISTORY ---
 
   public async upsertCompanyPrice(payload: {
