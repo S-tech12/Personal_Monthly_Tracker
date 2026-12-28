@@ -46,6 +46,8 @@ export const FinalStatementSection: React.FC<FinalStatementSectionProps> = ({ re
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isSavingSnapshot, setIsSavingSnapshot] = useState(false);
+  const [lastSavedDate, setLastSavedDate] = useState<string | null>(null);
 
   const loadStatement = async (dateVal = asOn, cashVal = includeCash) => {
     setIsLoading(true);
@@ -83,6 +85,22 @@ export const FinalStatementSection: React.FC<FinalStatementSectionProps> = ({ re
       toast.error(err.message || 'Failed to download PDF');
     } finally {
       setIsDownloading(false);
+    }
+  };
+
+  const handleSaveSnapshot = async () => {
+    setIsSavingSnapshot(true);
+    try {
+      const saved = await ipoService.saveFinalStatementSnapshot({
+        date: data?.asOn || asOn,
+        includeCash
+      });
+      setLastSavedDate(saved?.date || data?.asOn || asOn);
+      toast.success(`Saved Final Statement data for ${formatDisplayDate(saved?.date || asOn)}`);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to save today\'s data');
+    } finally {
+      setIsSavingSnapshot(false);
     }
   };
 
@@ -152,8 +170,30 @@ export const FinalStatementSection: React.FC<FinalStatementSectionProps> = ({ re
           >
             {isDownloading ? 'Generating...' : 'Download PDF'}
           </Button>
+
+          <Button
+            variant="outline"
+            icon="save"
+            onClick={handleSaveSnapshot}
+            disabled={isSavingSnapshot || isLoading || !data || data.rows.length === 0}
+          >
+            {isSavingSnapshot ? 'Saving...' : 'Save this data for today'}
+          </Button>
         </div>
       </div>
+
+      {lastSavedDate && (
+        <div
+          style={{
+            marginBottom: '0.75rem',
+            fontSize: '0.8rem',
+            fontWeight: 600,
+            color: 'var(--color-secondary)'
+          }}
+        >
+          ✓ History saved for {formatDisplayDate(lastSavedDate)}
+        </div>
+      )}
 
       {isLoading && !data ? (
         <Table data={[]} columns={[]} keyExtractor={() => ''} isLoading />

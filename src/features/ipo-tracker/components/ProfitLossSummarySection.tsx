@@ -75,6 +75,14 @@ export const ProfitLossSummarySection: React.FC = () => {
   const [emailMsg, setEmailMsg] = useState('');
   const [isEmailing, setIsEmailing] = useState(false);
 
+  // Download Date-Wise Final Statement PDF modal
+  const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
+  const [pdfSection, setPdfSection] = useState<'none' | 'custom'>('none');
+  const [pdfFromDate, setPdfFromDate] = useState('');
+  const [pdfToDate, setPdfToDate] = useState('');
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+
   const syncUrl = (patch: Record<string, string>) => {
     const next = new URLSearchParams(searchParams);
     Object.entries(patch).forEach(([k, v]) => {
@@ -238,6 +246,59 @@ export const ProfitLossSummarySection: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
+  const openPdfModal = () => {
+    setPdfSection('none');
+    setPdfFromDate('');
+    setPdfToDate('');
+    setPdfError(null);
+    setIsPdfModalOpen(true);
+  };
+
+  const handleDownloadCurrentMonthPdf = async () => {
+    setPdfError(null);
+    setIsDownloadingPdf(true);
+    try {
+      await ipoService.downloadFinalStatementHistoryPdf({ mode: 'current_month' });
+      toast.success('Current month date-wise PDF downloaded');
+      setIsPdfModalOpen(false);
+    } catch (err: any) {
+      const msg = err.message || 'Failed to download PDF';
+      setPdfError(msg);
+      toast.error(msg);
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
+  const handleDownloadCustomPdf = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pdfFromDate || !pdfToDate) {
+      setPdfError('Please select both From Date and To Date.');
+      return;
+    }
+    if (pdfFromDate > pdfToDate) {
+      setPdfError('From Date cannot be after To Date.');
+      return;
+    }
+    setPdfError(null);
+    setIsDownloadingPdf(true);
+    try {
+      await ipoService.downloadFinalStatementHistoryPdf({
+        mode: 'custom',
+        fromDate: pdfFromDate,
+        toDate: pdfToDate
+      });
+      toast.success('Selected dates PDF downloaded');
+      setIsPdfModalOpen(false);
+    } catch (err: any) {
+      const msg = err.message || 'Failed to download PDF';
+      setPdfError(msg);
+      toast.error(msg);
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
   const handleSendEmail = async (e: React.FormEvent) => {
     e.preventDefault();
     const recips = emailRecipients
@@ -301,16 +362,7 @@ export const ProfitLossSummarySection: React.FC = () => {
           <Button
             variant="outline"
             icon="picture_as_pdf"
-            onClick={() =>
-              ipoService.downloadProfitLossPdf({
-                period,
-                from: period === 'custom' ? fromDate : undefined,
-                to: period === 'custom' ? toDate : undefined,
-                accountId,
-                company,
-                mode
-              })
-            }
+            onClick={openPdfModal}
           >
             Download PDF
           </Button>
@@ -929,6 +981,153 @@ export const ProfitLossSummarySection: React.FC = () => {
           )}
         </>
       )}
+
+      {/* Download Date-Wise Final Statement PDF Modal (same layout as EmailReportModal) */}
+      <Modal
+        isOpen={isPdfModalOpen}
+        onClose={() => setIsPdfModalOpen(false)}
+        title="Download PDF — Final Statement History"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          {pdfError && (
+            <div
+              style={{
+                padding: '0.65rem 0.85rem',
+                borderRadius: 'var(--radius-md)',
+                background: 'color-mix(in srgb, var(--color-error) 14%, transparent)',
+                color: 'var(--color-error)',
+                fontSize: '0.85rem',
+                fontWeight: 600
+              }}
+            >
+              {pdfError}
+            </div>
+          )}
+
+          {/* Box 1: Current Month Report */}
+          <div
+            style={{
+              padding: '1rem',
+              borderRadius: 'var(--radius-lg)',
+              border: '1px solid var(--color-outline-variant)',
+              background: 'var(--color-surface-container)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '0.75rem',
+              flexWrap: 'wrap'
+            }}
+          >
+            <div>
+              <div style={{ fontWeight: 700, fontSize: '0.98rem' }}>Current Month Report</div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--color-on-surface-variant)', marginTop: '2px' }}>
+                Downloads all saved Final Statement dates for this month
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="primary"
+              icon="download"
+              onClick={handleDownloadCurrentMonthPdf}
+              disabled={isDownloadingPdf}
+            >
+              {isDownloadingPdf && pdfSection === 'none' ? 'Downloading...' : 'Download Current Month'}
+            </Button>
+          </div>
+
+          {/* Box 2: Choose Custom Date */}
+          <div
+            style={{
+              padding: '1rem',
+              borderRadius: 'var(--radius-lg)',
+              border:
+                pdfSection === 'custom'
+                  ? '1px solid var(--color-primary)'
+                  : '1px solid var(--color-outline-variant)',
+              background: 'var(--color-surface-container)'
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '0.75rem',
+                flexWrap: 'wrap'
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '0.98rem' }}>Choose Custom Date</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--color-on-surface-variant)', marginTop: '2px' }}>
+                  Pick a From Date and To Date for date-wise Final Statement data
+                </div>
+              </div>
+              {pdfSection !== 'custom' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  icon="date_range"
+                  onClick={() => setPdfSection('custom')}
+                  disabled={isDownloadingPdf}
+                >
+                  Select Dates
+                </Button>
+              )}
+            </div>
+
+            {pdfSection === 'custom' && (
+              <form
+                onSubmit={handleDownloadCustomPdf}
+                style={{
+                  marginTop: '1rem',
+                  paddingTop: '1rem',
+                  borderTop: '1px solid var(--color-outline-variant)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.85rem'
+                }}
+              >
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div className="sheet-field">
+                    <label className="sheet-label">From Date *</label>
+                    <input
+                      type="date"
+                      className="sheet-input"
+                      value={pdfFromDate}
+                      onChange={(e) => setPdfFromDate(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="sheet-field">
+                    <label className="sheet-label">To Date *</label>
+                    <input
+                      type="date"
+                      className="sheet-input"
+                      value={pdfToDate}
+                      onChange={(e) => setPdfToDate(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setPdfSection('none')}
+                    disabled={isDownloadingPdf}
+                  >
+                    Back
+                  </Button>
+                  <Button type="submit" variant="primary" icon="download" disabled={isDownloadingPdf}>
+                    {isDownloadingPdf ? 'Downloading...' : 'Download Custom PDF'}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      </Modal>
 
       {/* Email Modal */}
       <Modal isOpen={isEmailOpen} onClose={() => setIsEmailOpen(false)} title="Email Profit & Loss Summary">

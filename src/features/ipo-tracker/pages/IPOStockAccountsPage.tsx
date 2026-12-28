@@ -927,6 +927,16 @@ export const IPOStockAccountsPage: React.FC = () => {
                           .join(' • ')}
                       </div>
                     )}
+                    {activeUpdateSummary.dailyReturn && (
+                      <div style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                        Daily Returns auto-saved ({activeUpdateSummary.dailyReturn.date}): Invested{' '}
+                        {formatRupees(activeUpdateSummary.dailyReturn.totalInvested)} • Total Returns{' '}
+                        {activeUpdateSummary.dailyReturn.totalReturns >= 0 ? '+' : ''}
+                        {formatRupees(activeUpdateSummary.dailyReturn.totalReturns)} • 1D{' '}
+                        {activeUpdateSummary.dailyReturn.oneDayReturns >= 0 ? '+' : ''}
+                        {formatRupees(activeUpdateSummary.dailyReturn.oneDayReturns)}
+                      </div>
+                    )}
                     {activeUpdateSummary.failed.length > 0 && (
                       <div style={{ color: 'var(--color-error)' }}>
                         Failed ({activeUpdateSummary.failed.length}):{' '}
