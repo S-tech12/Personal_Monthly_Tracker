@@ -14,6 +14,7 @@ import { CompanyReportView } from '../components/CompanyReportView';
 import { SellSharesModal } from '../components/SellSharesModal';
 import { SoldSharesView } from '../components/SoldSharesView';
 import { StockPricesScreenshotModal } from '../components/StockPricesScreenshotModal';
+import { PreviousTradingDataModal } from '../components/PreviousTradingDataModal';
 import type { StockAccountSummary, StockHolding, UpdateTodayPricesResult } from '../types/ipo.types';
 import { formatRupees } from '../utils/formatIpo';
 import toast from 'react-hot-toast';
@@ -56,6 +57,7 @@ export const IPOStockAccountsPage: React.FC = () => {
     lots: StockHolding[];
   } | null>(null);
   const [isPriceScreenshotOpen, setIsPriceScreenshotOpen] = useState(false);
+  const [isPrevTradingOpen, setIsPrevTradingOpen] = useState(false);
   const [marketWindow, setMarketWindow] = useState(() => checkIstMarketHoursRestricted());
   const [isUpdatingTodayPrices, setIsUpdatingTodayPrices] = useState(false);
   const [previousDayPrompt, setPreviousDayPrompt] = useState<{
@@ -533,6 +535,16 @@ export const IPOStockAccountsPage: React.FC = () => {
         />
       )}
 
+      {selectedAccount && (
+        <PreviousTradingDataModal
+          isOpen={isPrevTradingOpen}
+          onClose={() => setIsPrevTradingOpen(false)}
+          accountId={selectedAccount.id}
+          accountName={selectedAccount.nickname}
+          onSuccess={loadStockAccounts}
+        />
+      )}
+
       <BottomNav navItems={MAIN_NAV_ITEMS} />
       </div>
     );
@@ -839,6 +851,13 @@ export const IPOStockAccountsPage: React.FC = () => {
                       onClick={() => setIsPriceScreenshotOpen(true)}
                     >
                       Import from screenshot
+                    </Button>
+                    <Button
+                      variant="outline"
+                      icon="history"
+                      onClick={() => setIsPrevTradingOpen(true)}
+                    >
+                      Add Previous Trading Data
                     </Button>
                     <Button variant="primary" icon="add" onClick={openAddHolding}>
                       Add Stock
@@ -1577,6 +1596,16 @@ export const IPOStockAccountsPage: React.FC = () => {
           accountId={selectedAccount.id}
           accountName={selectedAccount.nickname}
           defaultCompanies={Array.from(new Set(selectedAccount.holdings.map((h) => h.stockName)))}
+          onSuccess={loadStockAccounts}
+        />
+      )}
+
+      {selectedAccount && (
+        <PreviousTradingDataModal
+          isOpen={isPrevTradingOpen}
+          onClose={() => setIsPrevTradingOpen(false)}
+          accountId={selectedAccount.id}
+          accountName={selectedAccount.nickname}
           onSuccess={loadStockAccounts}
         />
       )}

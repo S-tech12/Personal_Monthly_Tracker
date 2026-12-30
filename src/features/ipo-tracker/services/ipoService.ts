@@ -1872,6 +1872,35 @@ class IpoService {
     window.dispatchEvent(new CustomEvent('ipo-balances-updated'));
     return json.data;
   }
+
+  public async addPreviousTradingData(
+    accountId: string,
+    payload: {
+      stockName: string;
+      symbol: string;
+      exchange: 'NSE' | 'BSE';
+      buyDate: string;
+      buyQty: number;
+      buyPrice: number;
+      status?: 'holding' | 'sold';
+      sells: { quantity: number; saleDate: string; sellPrice: number }[];
+      currentPrice?: number;
+      notes?: string;
+    }
+  ): Promise<any> {
+    const response = await fetch(`${API_URL}/ipo/stock-accounts/${accountId}/previous-trading-data`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload)
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.message || 'Failed to save previous trading data');
+    }
+    window.dispatchEvent(new CustomEvent('ipo-balances-updated'));
+    return json.data;
+  }
 }
 
 export const ipoService = new IpoService();
